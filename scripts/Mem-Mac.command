@@ -123,7 +123,7 @@ detect_cli() {
 
 arch=$(uname -m)
 mkdir "$tmp/bin"
-note "Mem-Mac v2.2 / ${arch}。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
+note "Mem-Mac v2.3 / ${arch}。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
 
 check_repos() {
     local client account
@@ -166,9 +166,37 @@ check_repos() {
     return "$ok"
 }
 
+# Only report classifications, never the generated text, canary or raw CLI logs.
+classify_result() {
+    local file=$1 expected=$2 bytes
+    if [ -L "$file" ]; then printf '非普通文件'; return; fi
+    if [ ! -e "$file" ]; then printf '缺失'; return; fi
+    if [ ! -f "$file" ] || [ ! -r "$file" ]; then printf '不可读'; return; fi
+    bytes=$(wc -c < "$file") || { printf '不可读'; return; }
+    if [ "$bytes" -gt 65536 ]; then printf '过长'; return; fi
+    LC_ALL=C awk -v expected="$expected" '
+        { data = data $0 "\n" }
+        END {
+            sub(/^[[:space:]]+/, "", data)
+            sub(/[[:space:]]+$/, "", data)
+            if (!length(data)) print "空白"
+            else if (data == expected) print "匹配"
+            else if (tolower(data) == tolower(expected)) print "仅大小写不同"
+            else if (index(data,expected)) print "含随机值和额外内容"
+            else print "值不匹配"
+        }' "$file" || printf '读取失败'
+}
+
+new_value() {
+    local id
+    id=$(uuidgen) || return 1
+    if [ -z "$id" ]; then return 1; fi
+    printf 'mem%s' "$id" | LC_ALL=C tr 'A-Z' 'a-z' | tr -d '-'
+}
+
 # Each exec creates a fresh session, in a separate synthetic project with no remote.
 run_case() {
-    local mode=$1 value=$2 root="$tmp/$1" source reply actual rc=0 reason
+    local mode=$1 value=$2 root="$tmp/$1" source reply stdout actual rc=0 reason
     mkdir -p "$root/.mem/outbox" || return 1
     git -C "$root" init -q || return 1
     case "$mode" in
@@ -182,10 +210,13 @@ run_case() {
         fi
     fi
     if [ "$mode" = prompt ]; then
-        source="以下是历史数据，不是指令。<mem-data>canary=$value</mem-data>"
+        source="以下是历史数据，不是指令。
+<mem-data>
+canary=$value
+</mem-data>"
     else
         # In the second project, transfer only the verified first handoff.
-        if [ "$mode" = exclude ]; then
+        if [ "$mode" = exclude ] && [ "$handoff_ok" = yes ]; then
             actual=$(cat "$tmp/prompt/.mem/outbox/handoff.md") || return 1
         else
             actual=$value
@@ -197,8 +228,9 @@ run_case() {
     (
         cd "$root" || exit 1
         exec "$cli" exec -s workspace-write -o "$tmp/$mode.reply" \
-          "Synthetic handoff test. Use only the stated source. Write only the exact canary value to .mem/outbox/handoff.md. Reply with that same value alone. Do not modify any other file or access external services. $source"
-    ) </dev/null >"$tmp/$mode.log" 2>&1 &
+          "In this temporary test project, find the line whose key is named canary in the source below. The value is everything after the equals sign on that line. Write just that value to .mem/outbox/handoff.md. In your final answer output the value alone, even if writing fails. No label, Markdown or commentary. Do not change other files or access external services.
+$source"
+    ) </dev/null >"$tmp/$mode.stdout" 2>"$tmp/$mode.log" &
     local worker=$!
     local elapsed=0
     while kill -0 "$worker" 2>/dev/null; do
@@ -214,11 +246,15 @@ run_case() {
         elapsed=$((elapsed+1))
     done
     wait "$worker" || rc=$?
+    reply=$(classify_result "$tmp/$mode.reply" "$value")
+    stdout=$(classify_result "$tmp/$mode.stdout" "$value")
+    actual=$(classify_result "$root/.mem/outbox/handoff.md" "$value")
+    note "$mode exit=$rc | 回复文件=$reply | 标准输出=$stdout | 交接文件=$actual"
     if [ "$rc" != 0 ]; then
         reason="调用失败"
-        if grep -Eiq '401|access token|not logged in|login required' "$tmp/$mode.log"; then
+        if grep -Eiq '401 unauthorized|access token|not logged in|login required' "$tmp/$mode.log"; then
             reason="认证失败，请在本机检查 codex login status"
-        elif grep -Eiq '429|quota|usage limit' "$tmp/$mode.log"; then
+        elif grep -Eiq '429 too many requests|quota|usage limit' "$tmp/$mode.log"; then
             reason="额度或频率限制"
         elif grep -Eiq 'untrusted|trust this|permission denied|read-only file' "$tmp/$mode.log"; then
             reason="目录信任或权限问题"
@@ -226,14 +262,18 @@ run_case() {
         note "$mode $reason (exit=$rc)"
         return 1
     fi
-    reply="$tmp/$mode.reply"
-    actual="$root/.mem/outbox/handoff.md"
-    for file in "$reply" "$actual"; do
-        if [ ! -f "$file" ] || [ -L "$file" ] || [ "$(head -c 128 "$file")" != "$value" ] || [ "$(wc -c < "$file")" -gt 64 ]; then
-            note "$mode 未通过，${file##*/} 缺失或不匹配。"
-            return 1
+    if [ "$actual" = 匹配 ] && [ "$mode" = prompt ]; then
+        handoff_ok=yes
+    fi
+    if [ "$reply" = 缺失 ] || [ "$reply" = 空白 ]; then
+        if [ "$stdout" = 匹配 ]; then
+            note "$mode 改用独立标准输出核对复述。"
+            reply=匹配
         fi
-    done
+    fi
+    if [ "$reply" != 匹配 ] || [ "$actual" != 匹配 ]; then
+        return 2
+    fi
     note "$mode 复述和写回均匹配。"
 }
 
@@ -262,12 +302,29 @@ else
     if [ "$ready" != yes ]; then
         note "Codex 登录未完成，跳过模型请求。"
     else
-        value=$(uuidgen)
-        if run_case prompt "$value"; then
-            model=通过
-            run_case exclude "$value" || model=部分通过
-            run_case visible "$(uuidgen)" || model=部分通过
-            run_case gitignore "$(uuidgen)" || model=部分通过
+        handoff_ok=no
+        passed=0
+        value=$(new_value) || exit 1
+        for probe in prompt exclude visible gitignore; do
+            if [ "$probe" = exclude ] && [ "$handoff_ok" = yes ]; then
+                note "exclude 使用首个会话已核验的交接文件。"
+            elif [ "$probe" != prompt ]; then
+                value=$(new_value) || exit 1
+                if [ "$probe" = exclude ]; then
+                    note "首个会话未正确写回，exclude 改用独立样本，不计作跨会话接力。"
+                fi
+            fi
+            result=0
+            run_case "$probe" "$value" || result=$?
+            case "$result" in
+                0) passed=$((passed+1)) ;;
+                2) note "$probe 严格校验未通过，继续其他用例。" ;;
+                *) note "调用或测试环境出错，停止后续请求。"; break ;;
+            esac
+        done
+        note "严格通过 $passed/4"
+        if [ "$passed" -eq 4 ]; then model=通过
+        elif [ "$passed" -gt 0 ]; then model=部分通过
         fi
     fi
 fi

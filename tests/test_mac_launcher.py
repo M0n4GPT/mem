@@ -5,7 +5,7 @@ import subprocess
 import pytest
 
 
-@pytest.mark.parametrize("case", ["pass", "wrong", "public", "401", "missing", "download", "bad_hash", "decline", "broken", "codex_only", "eof"])
+@pytest.mark.parametrize("case", ["pass", "wrong", "public", "401", "missing", "download", "bad_hash", "decline", "broken", "codex_only", "eof", "stdout", "extra", "write_fail", "no_reply", "conflict"])
 def test_launcher(tmp_path, case):
     launcher = tmp_path / "Mem-Mac.command"
     if case in ("codex_only", "eof"):
@@ -17,6 +17,7 @@ def test_launcher(tmp_path, case):
     bins.mkdir(parents=True)
     for name, body in {
         "uname": 'if [[ "$1" = -m ]]; then echo arm64; else echo Darwin; fi',
+        "sleep": "exec /bin/sleep 0.05",
         "uuidgen": "echo test-$RANDOM",
         "gh": """
 if [[ "$1" == --version ]]; then echo gh; exit; fi
@@ -45,16 +46,26 @@ if [[ "$1" == login ]]; then
   exit 0
 fi
 echo "$PWD" >> "$HOME/projects"
-if [[ "$CASE" == 401 ]]; then echo '401 secret-should-be-hidden'; exit 1; fi
+if [[ "$CASE" == 401 ]]; then echo '401 Unauthorized secret-should-be-hidden' >&2; exit 1; fi
 if [[ -e .mem/CONTEXT.md ]]; then
   [[ "$6" != *canary=* ]] || exit 2
   sed -n 's/^canary=//p' .mem/CONTEXT.md > "$5"
 else
-  echo "$6" | sed 's|.*canary=\\([^<]*\\).*|\\1|' > "$5"
+  printf '%s\\n' "$6" | sed -n 's/^canary=//p' > "$5"
 fi
 if [[ "$CASE" != missing || "$PWD" != */exclude ]]; then
   cp "$5" .mem/outbox/handoff.md
 fi
+if [[ "$PWD" == */prompt ]]; then
+  case "$CASE" in
+    stdout) cat "$5"; rm "$5" ;;
+    extra) echo secret-should-be-hidden >> "$5" ;;
+    write_fail) rm .mem/outbox/handoff.md ;;
+    no_reply) cat "$5" >&2; rm "$5" ;;
+    conflict) cat "$5"; echo "different" > "$5" ;;
+  esac
+fi
+exit 0
 """
     }.items():
         p = bins / name
@@ -102,9 +113,9 @@ cp "$HOME/${target##*/}" "$target"
         answers = ""
     proc = subprocess.run([os.getenv("MEM_TEST_BASH", "bash"), str(launcher)], env=env, capture_output=True,
                           text=True, input=answers, timeout=30)
-    assert (proc.returncode == 0) == (case in ("pass", "download", "broken", "codex_only")), (proc.stdout, proc.stderr)
+    assert (proc.returncode == 0) == (case in ("pass", "download", "broken", "codex_only", "stdout")), (proc.stdout, proc.stderr)
     report = next(tmp_path.glob("mem-result-*")).read_text()
-    assert "Mem-Mac v2.2 / arm64。" in report
+    assert "Mem-Mac v2.3 / arm64。" in report
     assert "unbound variable" not in proc.stderr
     assert not list(tmp_path.glob("mem-run.*"))
     if case in ("codex_only", "eof"):
@@ -133,7 +144,20 @@ cp "$HOME/${target##*/}" "$target"
         assert report.count("已找到但启动失败") == 2
     assert "secret-should-be-hidden" not in report and "test-" not in report
     assert ("认证失败" in report) == (case == "401")
-    assert ("部分通过" in report) == (case == "missing")
+    assert ("部分通过" in report) == (case in {"missing", "extra", "write_fail", "no_reply", "conflict"})
+    if case == "stdout":
+        assert "回复文件=缺失 | 标准输出=匹配 | 交接文件=匹配" in report
+        assert "严格通过 4/4" in report
+    if case == "extra":
+        assert "回复文件=含随机值和额外内容" in report
+        assert "使用首个会话已核验" in report
+    if case == "write_fail":
+        assert "交接文件=缺失" in report and "不计作跨会话接力" in report
+    if case == "no_reply":
+        assert "回复文件=缺失 | 标准输出=空白 | 交接文件=匹配" in report
+    if case == "conflict":
+        assert "回复文件=值不匹配 | 标准输出=匹配" in report
+    assert "memtest" not in report
     assert len(set((tmp_path / "projects").read_text().splitlines())) == (1 if case == "401" else 4)
     assert (tmp_path / "actions").read_text().count("repo create") == (0 if case in ("wrong","public") else 2)
     assert not list(tmp_path.glob("mem-run.*"))
