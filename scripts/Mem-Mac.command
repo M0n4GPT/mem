@@ -1,5 +1,5 @@
 #!/bin/bash
-# macOS / Bash 3.2. No installation, shell profile edits, daemon, or persistent remote access.
+# macOS / Bash 3.2. Optional temporary CLIs. No daemon or profile edits.
 set -eu
 umask 077
 if [ "$(uname -s)" != Darwin ]; then
@@ -19,31 +19,127 @@ echo "结果保存在 $report"
 note "本机检查 $(date -u +%FT%TZ)"
 note "只创建缺失的私有空库，最多启动 4 个 Codex 会话，使用随机测试数据。"
 
-check_repos() {
-    if ! command -v gh >/dev/null; then
-        note "GitHub 未完成，缺少 gh。"
+# Explicit, per-tool consent. Only pinned, hash-checked release assets may run.
+confirm_action() {
+    local response
+    printf '%s [y/N] ' "$1"
+    IFS= read -r response || return 1
+    case "$response" in y|Y|yes|YES) return 0;; *) return 1;; esac
+}
+
+fetch_cli() {
+    local tool=$1 asset expected url label actual file
+    case "$tool/$arch" in
+        gh/arm64)
+            asset=gh_2.108.0_macOS_arm64.zip
+            expected=1d64e18a3b08c9c22109179b4c7e71efee59851afdcf36a67f0dbedbb77dc509 ;;
+        gh/x86_64)
+            asset=gh_2.108.0_macOS_amd64.zip
+            expected=6cbee34b495083414c5d24539741b1cd0628ac96f8ee1007ca205f1a4a3f50c4 ;;
+        codex/arm64)
+            asset=codex-aarch64-apple-darwin.tar.gz
+            expected=a28d9ea62b56fd3a14769f045f433020f654ebc72255cb998d82b59ae0bcbbf7 ;;
+        codex/x86_64)
+            asset=codex-x86_64-apple-darwin.tar.gz
+            expected=da66febe75ecab86284f1207544d395cd04a64f91e7dce96b147630eebe8ac49 ;;
+        *) note "不支持的处理器，跳过 $tool 下载。"; return 1 ;;
+    esac
+    if [ "$tool" = gh ]; then
+        url="https://github.com/cli/cli/releases/download/v2.108.0/$asset"
+        label="GitHub CLI 2.108.0（约 16 MB）"
+    else
+        url="https://github.com/openai/codex/releases/download/rust-v0.178.0/$asset"
+        label="OpenAI Codex CLI 0.178.0（约 128 MB）"
+    fi
+    if ! confirm_action "从官方 GitHub Releases 临时下载、校验并运行 $label？退出后清理程序。"; then
+        note "$tool 未选择下载。"
         return 1
     fi
-    if [ "$(gh api user --jq .login 2>gh.log)" != M0n4GPT ]; then
-        note "GitHub 未完成，无法确认当前登录账号是 M0n4GPT。"
+    file="$tmp/$asset"
+    note "$tool 正在下载，架构 $arch。"
+    if ! curl -q --fail --location --show-error --progress-bar --proto '=https' --proto-redir '=https' \
+        --connect-timeout 15 --retry 2 --max-time 300 "$url" -o "$file"; then
+        note "$tool 下载失败，请检查网络或设备管理策略。"
+        return 1
+    fi
+    actual=$(shasum -a 256 "$file" 2>/dev/null) || actual=""
+    if [ "${actual%% *}" != "$expected" ]; then
+        note "$tool SHA-256 校验未通过，未执行。"
+        return 1
+    fi
+    if [ "$tool" = gh ]; then
+        unzip -p "$file" "${asset%.zip}/bin/gh" > "$tmp/bin/gh" || return 1
+    else
+        tar -xOzf "$file" "${asset%.tar.gz}" > "$tmp/bin/codex" || return 1
+    fi
+    chmod 700 "$tmp/bin/$tool" || return 1
+    note "$tool 临时程序校验通过。"
+}
+
+detect_cli() {
+    local tool=$1 candidate rc
+    shift
+    resolved=""
+    for candidate in "$(type -P "$tool" || true)" "$@"; do
+        [ -n "$candidate" ] && [ -f "$candidate" ] || continue
+        if [ ! -x "$candidate" ]; then
+            note "$tool 已找到但没有执行权限。"
+            continue
+        fi
+        if "$candidate" --version > "$tmp/$tool-version.log" 2>&1; then
+            resolved="$candidate"
+            return 0
+        else
+            rc=$?
+            note "$tool 已找到但启动失败 (exit=$rc)。"
+        fi
+    done
+    note "$tool 在可搜索路径内没有可用版本。"
+    fetch_cli "$tool" || return 1
+    if "$tmp/bin/$tool" --version >"$tmp/$tool-version.log" 2>&1; then
+        resolved="$tmp/bin/$tool"
+    else
+        rc=$?
+        note "$tool 临时程序启动失败 (exit=$rc)，请检查 macOS 兼容性或设备策略。"
+        return 1
+    fi
+}
+
+arch=$(uname -m)
+mkdir "$tmp/bin"
+note "Mem-Mac v2 / $arch。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
+
+check_repos() {
+    local client account
+    detect_cli gh "$HOME/bin/gh" || return 1
+    client=$resolved
+    account=$("$client" api user --jq .login 2>gh.log) || account=""
+    if [ -z "$account" ] && ! "$client" auth status --hostname github.com >gh-status.log 2>&1; then
+        if confirm_action "GitHub 未认证。通过浏览器登录 M0n4GPT 并授权 GitHub CLI？"; then
+            "$client" auth login --hostname github.com --web --git-protocol https || return 1
+            account=$("$client" api user --jq .login 2>gh.log) || account=""
+        fi
+    fi
+    if [ "$account" != M0n4GPT ]; then
+        note "GitHub 未完成，无法核实账号为 M0n4GPT，未执行建仓。"
         return 1
     fi
     local name repo actual ok=0
     for name in mem agent-memory; do
         repo="M0n4GPT/$name"
-        if ! gh api "repos/$repo" --silent >gh.log 2>&1; then
+        if ! "$client" api "repos/$repo" --silent >gh.log 2>&1; then
             if ! grep -q '404' gh.log; then
                 note "$repo 无法确认存在性，跳过创建。"
                 ok=1
                 continue
             fi
-            if ! gh repo create "$repo" --private >gh.log 2>&1; then
+            if ! "$client" repo create "$repo" --private >gh.log 2>&1; then
                 note "$repo 创建失败，请检查 gh 的建仓权限。"
                 ok=1
                 continue
             fi
         fi
-        actual=$(gh api "repos/$repo" --jq 'if .private and .visibility == "private" then .full_name else "UNSAFE" end' 2>gh.log) || actual=""
+        actual=$("$client" api "repos/$repo" --jq 'if .private and .visibility == "private" then .full_name else "UNSAFE" end' 2>gh.log) || actual=""
         if [ "$actual" = "$repo" ]; then
             note "$repo 私有属性和所有者已核实。"
         else
@@ -128,24 +224,35 @@ run_case() {
 repos=未完成
 model=未完成
 check_repos && repos=通过
-cli=$(command -v codex || true)
-if [ -z "$cli" ]; then
-    for candidate in /Applications/Codex.app/Contents/Resources/codex "$HOME/Applications/Codex.app/Contents/Resources/codex"; do
-        if [ -x "$candidate" ]; then cli=$candidate; break; fi
-    done
-fi
-if [ -z "$cli" ] || ! "$cli" --version >version.log 2>&1; then
-    note "未找到可运行的 Codex CLI。"
-elif ! git --version >/dev/null 2>&1; then
-    note "Git 不可用。"
+# No GitHub login variables are needed by the model probes.
+unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+if ! detect_cli codex /Applications/Codex.app/Contents/Resources/codex \
+    "$HOME/Applications/Codex.app/Contents/Resources/codex" "$HOME/bin/codex" \
+    "$HOME/.npm-global/bin/codex" "$HOME/.volta/bin/codex" "$HOME/.local/share/pnpm/codex"; then
+    note "Codex 未就绪。"
+elif ! git --version >git-version.log 2>&1; then
+    note "Git 不可用，若系统提示安装开发者命令行工具，请完成后重试。"
 else
-    note "Codex 版本 $(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9]+)*' version.log | head -1)"
-    value=$(uuidgen)
-    if run_case prompt "$value"; then
-        model=通过
-        run_case exclude "$value" || model=部分通过
-        run_case visible "$(uuidgen)" || model=部分通过
-        run_case gitignore "$(uuidgen)" || model=部分通过
+    cli=$resolved
+    note "Codex 版本 $(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9]+)*' codex-version.log | head -1)"
+    ready=yes
+    if ! "$cli" login status >login.log 2>&1; then
+        if confirm_action "未确认 Codex 登录。启动官方 codex login 登录流程？"; then
+            "$cli" login || ready=no
+        else
+            ready=no
+        fi
+    fi
+    if [ "$ready" != yes ]; then
+        note "Codex 登录未完成，跳过模型请求。"
+    else
+        value=$(uuidgen)
+        if run_case prompt "$value"; then
+            model=通过
+            run_case exclude "$value" || model=部分通过
+            run_case visible "$(uuidgen)" || model=部分通过
+            run_case gitignore "$(uuidgen)" || model=部分通过
+        fi
     fi
 fi
 note "GitHub 私库 $repos"

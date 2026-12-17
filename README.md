@@ -58,8 +58,14 @@ bash scripts/create-private-repos.sh
 
 ## Mac 独立会话验证
 
-在 Mac 双击 scripts/Mem-Mac.command 或在终端用 bash 运行它。需要本机 Git、已授权的 Codex CLI，建仓另需有权限的 gh。只核对 M0n4GPT 并创建缺失的两个空私库，不向 GitHub 推送测试数据。即使 gh 不可用也会继续 Codex 验证。
+在 Mac 双击 scripts/Mem-Mac.command 或在终端用 bash 运行它。需要本机 Git。v2 先查找本地工具。缺少 gh 或 Codex CLI 时分别询问，输入 y 后才会临时下载并校验官方发布包。默认回车跳过。允许登录后，客户端可能在本机保存登录状态。只核对 M0n4GPT 并创建缺失的两个空私库，不向 GitHub 推送测试数据。即使 gh 不可用也会继续 Codex 验证。
 
 脚本最多执行四次独立 codex exec，使用本机授权及额度。第一个会话通过提示收到随机值并写回，第二个会话从另一个临时项目读取第一份交接并写回，另测普通文件和 .gitignore。脚本使用 .git/info/exclude 忽略第二个项目的 .mem/。每次执行限时 150 秒。临时文件在正常退出时清理，本机 Codex 可能保留会话历史。
 
 同目录（无写权限时为用户主目录）的 mem-result-* 是本地诊断摘要，不会自动回传。若认证失败，请在本机检查 codex login status。若 macOS 拦截启动，请先核对文件内容和来源，不要关闭系统安全保护。批处理验证不证明交互式首条提示注入成功，也不涵盖完整的 mem run。
+
+### v2 发布来源与限制
+
+- GitHub CLI 使用 [v2.108.0](https://github.com/cli/cli/releases/tag/v2.108.0) 的 macOS ZIP。Codex CLI 使用 [rust-v0.178.0](https://github.com/openai/codex/releases/tag/rust-v0.178.0) 的 apple-darwin 单程序 tar.gz。
+- 新下载的压缩包必须与脚本内对应架构的 SHA-256 一致。退出时清理临时程序，不依赖 Homebrew，不修改 shell 配置。登录可能打开浏览器，请只在官方流程内授权。若设备由单位管理，请先确认允许此操作。
+- 仅验证 Codex 时可在 GitHub 下载或登录提示处选 n。若本机 gh 已授权且账号匹配则会自动处理两个私库。遇到 Git 不可用或系统安全策略阻止时，脚本会报告，不会尝试绕过。

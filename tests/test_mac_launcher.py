@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 
-@pytest.mark.parametrize("case", ["pass", "wrong", "public", "401", "missing"])
+@pytest.mark.parametrize("case", ["pass", "wrong", "public", "401", "missing", "download", "bad_hash", "decline", "broken"])
 def test_launcher(tmp_path, case):
     launcher = tmp_path / "Mem-Mac.command"
     source = Path(__file__).resolve().parents[1] / "scripts/Mem-Mac.command"
@@ -13,11 +13,15 @@ def test_launcher(tmp_path, case):
     bins = tmp_path / ".local/bin"
     bins.mkdir(parents=True)
     for name, body in {
-        "uname": "echo Darwin",
+        "uname": 'if [[ "$1" = -m ]]; then echo arm64; else echo Darwin; fi',
         "uuidgen": "echo test-$RANDOM",
         "gh": """
+if [[ "$1" == --version ]]; then echo gh; exit; fi
+if [[ "$1" == auth && "$2" == status ]]; then exit 1; fi
+if [[ "$1" == auth && "$2" == login ]]; then touch "$HOME/gh-ok"; exit 0; fi
 echo "$*" >> "$HOME/actions"
 if [[ "$2" == user ]]; then
+  if [[ "$CASE" == download && ! -f "$HOME/gh-ok" ]]; then exit 1; fi
   if [[ "$CASE" == wrong ]]; then echo wrong; else echo M0n4GPT; fi
 elif [[ "$1" == repo ]]; then
   [[ "$4" == --private ]] || exit 2
@@ -32,6 +36,11 @@ fi
 """,
         "codex": """
 if [[ "$1" == --version ]]; then echo 'codex-cli 1.2.3'; exit; fi
+if [[ "$1" == login ]]; then
+  if [[ "$2" == status && "$CASE" == download ]]; then exit 1; fi
+  touch "$HOME/logged-in"
+  exit 0
+fi
 echo "$PWD" >> "$HOME/projects"
 if [[ "$CASE" == 401 ]]; then echo '401 secret-should-be-hidden'; exit 1; fi
 if [[ -e .mem/CONTEXT.md ]]; then
@@ -48,10 +57,59 @@ fi
         p = bins / name
         p.write_text("#!/bin/bash\n" + body)
         p.chmod(0o700)
+    # Construct pinned test archives, never download or run real clients.
+    import hashlib
+    import re
+    import tarfile
+    import zipfile
+
+    text = launcher.read_text().replace("/Applications/Codex.app", "/absent/Codex.app")
+    if case in ("download", "bad_hash", "decline", "broken"):
+        text = text.replace('for candidate in "$(type -P "$tool" || true)" "$@";',
+                            'for candidate in "$HOME/.local/bin/$tool";')
+        gh = tmp_path / "gh_2.108.0_macOS_arm64.zip"
+        codex = tmp_path / "codex-aarch64-apple-darwin.tar.gz"
+        with zipfile.ZipFile(gh, "w") as z:
+            z.write(bins / "gh", "gh_2.108.0_macOS_arm64/bin/gh")
+        with tarfile.open(codex, "w:gz") as t:
+            t.add(bins / "codex", "codex-aarch64-apple-darwin")
+        for asset in (gh, codex):
+            digest = hashlib.sha256(asset.read_bytes()).hexdigest()
+            text = re.sub(r"(asset=" + re.escape(asset.name) + r"\s+expected=)[a-f0-9]+",
+                          lambda m: m[1] + digest, text)
+        for tool in ("gh", "codex"):
+            if case == "broken":
+                (bins / tool).write_text("#!/bin/bash\nexit 126\n")
+            else:
+                (bins / tool).unlink()
+        if case == "bad_hash":
+            gh.write_bytes(b"wrong")
+            codex.write_bytes(b"wrong")
+    launcher.write_text(text)
+    (bins / "curl").write_text("""#!/bin/bash
+echo download >> "$HOME/requests"
+for f in "$@"; do target="$f"; done
+cp "$HOME/${target##*/}" "$target"
+""")
+    (bins / "curl").chmod(0o700)
     env = dict(os.environ, CASE=case, TMPDIR=str(tmp_path), PATH=str(bins)+":/usr/bin:/bin")
-    proc = subprocess.run(["bash", str(launcher)], env=env, capture_output=True, text=True)
-    assert (proc.returncode == 0) == (case == "pass"), proc.stdout
+    answers = ("n\n" if case == "decline" else "y\n")*4
+    proc = subprocess.run(["bash", str(launcher)], env=env, capture_output=True,
+                          text=True, input=answers, timeout=30)
+    assert (proc.returncode == 0) == (case in ("pass", "download", "broken")), (proc.stdout, proc.stderr)
     report = next(tmp_path.glob("mem-result-*")).read_text()
+    assert not list(tmp_path.glob("mem-run.*"))
+    if case in ("bad_hash", "decline"):
+        assert not (tmp_path/"projects").exists() and not (tmp_path/"actions").exists()
+        if case == "bad_hash":
+            assert report.count("SHA-256 校验未通过") == 2
+        else:
+            assert not (tmp_path / "requests").exists()
+        return
+    if case == "download":
+        assert (tmp_path/"gh-ok").exists() and (tmp_path/"logged-in").exists()
+    if case == "broken":
+        assert report.count("已找到但启动失败") == 2
     assert "secret-should-be-hidden" not in report and "test-" not in report
     assert ("认证失败" in report) == (case == "401")
     assert ("部分通过" in report) == (case == "missing")
