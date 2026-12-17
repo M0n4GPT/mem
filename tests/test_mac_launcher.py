@@ -115,7 +115,7 @@ cp "$HOME/${target##*/}" "$target"
                           text=True, input=answers, timeout=30)
     assert (proc.returncode == 0) == (case in ("pass", "download", "broken", "codex_only", "stdout")), (proc.stdout, proc.stderr)
     report = next(tmp_path.glob("mem-result-*")).read_text()
-    assert "Mem-Mac v2.3 / arm64。" in report
+    assert "Mem-Mac v2.4 / arm64。" in report
     assert "unbound variable" not in proc.stderr
     assert not list(tmp_path.glob("mem-run.*"))
     if case in ("codex_only", "eof"):

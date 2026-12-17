@@ -56,6 +56,12 @@ bash scripts/create-private-repos.sh
 
 [技术方案](SPEC.md) · [验证记录](docs/injection.md) · [决策与待办](DECISIONS.md)
 
+## Mac 接力验证
+
+当前推荐先执行 `bash scripts/Mem-Mac.command --relay`。独立下载包中的 Mem-Codex-Relay.command 可直接双击。无需 gh。临时下载仍须确认。
+
+分别报告启动器从 A 向 B 传递下一步、Codex 直接读写临时文件、可选交互首条输入。只使用随机 ID，不把验证内容写入正式记忆库。接力模式退出码只反映 A、B。详见 [验证记录](docs/injection.md)。
+
 ## Mac 独立会话验证
 
 在 Mac 双击 scripts/Mem-Mac.command 或在终端用 bash 运行它。需要本机 Git。v2 先查找本地工具。缺少 gh 或 Codex CLI 时分别询问，输入 y 后才会临时下载并校验官方发布包。输入 n 跳过，空回车会重新询问，输入结束会单独提示。允许登录后，客户端可能在本机保存登录状态。只核对 M0n4GPT 并创建缺失的两个空私库，不向 GitHub 推送测试数据。即使 gh 不可用也会继续 Codex 验证。
