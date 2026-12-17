@@ -167,3 +167,35 @@ def test_utf8_variable_boundaries():
     # Bash 3.2 can consume the first byte of UTF-8 punctuation as part of a name.
     script = (Path(__file__).resolve().parents[1] / "scripts/Mem-Mac.command").read_text()
     assert not re.findall(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]", script)
+
+
+def test_t7_launcher(tmp_path):
+    source = Path(__file__).resolve().parents[1] / "scripts/Mem-Mac.command"
+    folder = tmp_path / "scripts"
+    folder.mkdir()
+    launcher = folder / source.name
+    launcher.write_text(source.read_text().replace('/opt/homebrew/bin:/usr/local/bin:', ''))
+    bins = tmp_path / ".local/bin"
+    bins.mkdir(parents=True)
+    for name, body in {
+        "uname": 'if [ "$1" = -m ]; then echo arm64; else echo Darwin; fi',
+        "gh": 'touch "$HOME/unexpected"; exit 1',
+        "codex": 'test "$1" = --version || touch "$HOME/unexpected"',
+        "uv": """mkdir -p "$UV_PROJECT_ENVIRONMENT/bin"
+cat > "$UV_PROJECT_ENVIRONMENT/bin/python" <<'EOF'
+#!/bin/bash
+test "$MEM_TEST_SANDBOX" = 1 || exit 1
+echo "$*" >> "$HOME/tests"
+EOF
+chmod 700 "$UV_PROJECT_ENVIRONMENT/bin/python"
+"""
+    }.items():
+        path = bins / name
+        path.write_text("#!/bin/bash\n" + body)
+        path.chmod(0o700)
+    result = subprocess.run([os.environ.get("MEM_TEST_BASH", "/bin/bash"), str(launcher), "--t7"],
+                            env=dict(os.environ, PATH=str(bins) + ":/usr/bin:/bin"),
+                            input="y\n", text=True, capture_output=True, timeout=10)
+    assert result.returncode == 0 and "模拟接口通过" in result.stdout, result.stderr
+    assert not (tmp_path / "unexpected").exists()
+    assert len((tmp_path / "tests").read_text().splitlines()) == 2

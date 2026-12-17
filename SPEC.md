@@ -1,6 +1,6 @@
 # mem · 个人跨 Agent 记忆工具实施方案
 
-**阶段**　已按用户确认调整顺序。T1–T6 已实现，T0 进入评审。Mac 实测批处理接力与交互首条提示通过，直接写回未通过。详见 [验证记录](docs/injection.md)。范围和未决项见 [决策记录](DECISIONS.md)。
+**阶段**　已按用户确认调整顺序。T1–T7 已实现，用户已确认 T7 范围。新适配器的本机联调仍待验收，详见 [T7 指南](docs/t7.md)。Mac 实测批处理接力与交互首条提示通过，直接写回未通过。详见 [验证记录](docs/injection.md)。范围和未决项见 [决策记录](DECISIONS.md)。
 
 ## 1. 验收目标和范围
 
@@ -75,6 +75,8 @@ mem/
 | `mem link <project-id>` | 在当前仓库根写绑定并创建 outbox。保留已有忽略规则。使用本地 .git/info/exclude，确认 .mem/ 不会进项目提交。重复同一绑定幂等，变更需明确确认。 |
 | `mem context [--project ID] [--profile] [--clean] [--budget N]` | 本地预览，按字符预算裁剪，不发起网络请求。 |
 | `mem run <agent> [--project ID] [--clean] [--profile] [--budget N]` | 启动前同步和选择上下文。默认用绑定项目及 profile。--profile 仅加载偏好，--clean 不加载记忆。互斥选项、项目绑定冲突及预算不足需明确报错。退出后检查交接。 |
+| `mem run codex --batch -` | 从标准输入获取任务。宿主校验回复后生成交接，交互模式需显式允许 argv 历史注入并手动补录。 |
+| `mem export`、`mem import <文件> --author <来源>` | 显式选择本地上下文，App 按约定返回 Markdown，人工核对后送入相同的校验管道。 |
 | `mem ingest` | 通过 --author 或交互确认来源后手工恢复中断会话的 outbox，复用自动校验和提交路径。 |
 | `mem handoff --manual` | 交互输入交接，走同一校验管道。避免将正文写进命令历史。 |
 | `mem inbox`、`mem show <id>` | 按 ID、日期、项目、来源、状态和过期标志列出或查看记录。歧义 ID 拒绝。 |

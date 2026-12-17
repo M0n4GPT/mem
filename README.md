@@ -1,6 +1,11 @@
 # mem
 
-个人 Markdown 记忆工具，适用于有独立 Git 仓库的个人试点项目。已实现 T1–T6。当前可以手工交接、同步和预览。Mac 实测已通过 Codex CLI 合成批处理接力和交互首条提示。直接文件写回未通过。验证脚本独立于产品 CLI，尚未实现 mem run、交互自动交接、审核和跨客户端集成。
+个人 Markdown 记忆工具，当前版本 0.2.0。支持 Codex 只读接力及聊天 App 的 Markdown 文件交换。T1–T7 已实现。Linux 上已验证真实 CLI 对接模拟接口，Mac 新适配器和真实模型联调待完成。交互会话需手工补录。T8 审核命令尚未实现。
+
+## 从这里开始
+
+- 聊天 App 可以直接上传 [合成样例](docs/app-demo.md)，询问上次进度和下一步。导出、回收和安全说明见 [T7 使用指南](docs/t7.md)。
+- 在 Mac 上解压后，双击 Mem-T7.command 可用合成项目验证本机隔离和接力。需要 Git 与 uv，无需登录 GitHub 或模型。独立的旧版 T0 脚本见下文。
 
 ## 在 Mac 离线试跑
 
@@ -44,6 +49,11 @@ bash scripts/create-private-repos.sh
 
 | 命令 | 使用场景 |
 | --- | --- |
+| `mem doctor` | 检查本机绑定、忽略规则、同步状态、隔离与 CLI 参数。 |
+| `mem run codex --batch -` | 从标准输入读取任务，启动只读接力，严格校验后自动保存项目交接。 |
+| `mem run codex --allow-argv` | 交互首条提示包含上下文，可能出现在参数及历史中。退出后手工补录。 |
+| `mem export --output <文件>` | 导出选定上下文与 App 返回格式，先审阅再上传。 |
+| `mem import <文件> --author chatgpt` | 导入已审阅的交接，校验并尝试同步。 |
 | `mem init <路径> [--remote URL]` | 新建独立 vault 或绑定已有兼容克隆。配置在 ~/.config/mem/config.toml，重复初始化不覆盖其他绑定。 |
 | `mem link <项目ID>` | 在个人 Git 项目中创建本地绑定与 .mem/outbox/，仅使用本地忽略规则。 |
 | `mem sync --bootstrap` | 仅对空远端人工首次推送空白模板。 |

@@ -26,7 +26,9 @@ if [ "${1:-}" = --relay ]; then relay=yes; fi
 codex_only=no
 case "${0##*/}" in Mem-Codex*) codex_only=yes ;; esac
 if [ "${1:-}" = --codex-only ]; then codex_only=yes; fi
-if [ "$interactive_only" = yes ]; then
+if [ "${1:-}" = --t7 ]; then
+    codex_only=yes
+elif [ "$interactive_only" = yes ]; then
     codex_only=yes
     note "仅复测 D，使用一次只读交互会话。跳过 GitHub 和 A、B、C。"
     if [ ! -t 0 ] || [ ! -t 1 ]; then
@@ -139,6 +141,40 @@ detect_cli() {
 
 arch=$(uname -m)
 mkdir "$tmp/bin"
+if [ "${1:-}" = --t7 ]; then
+    # Keep T7 independent from T0 and avoid the GitHub and login flows entirely.
+    note "T7 只用临时项目、本机 Git 仓库及模拟接口，不调用 gh 或真实模型。"
+    tool_root=$(cd "$folder/.." && pwd -P)
+    if ! command -v uv >/dev/null || ! command -v git >/dev/null; then
+        note "需要 uv 和 Git。安装说明见 docs/t7.md。"
+        exit 2
+    fi
+    if ! confirm_action "允许 uv 按 uv.lock 准备临时 Python 环境并运行 T7 测试？依赖可能需要下载。"; then
+        exit 2
+    fi
+    export UV_PROJECT_ENVIRONMENT="$tmp/venv"
+    cd "$tool_root"
+    uv sync --locked
+    unset MEM_TEST_CODEX MEM_TEST_SANDBOX
+    export MEM_TEST_SANDBOX=1
+    if ! "$tmp/venv/bin/python" -m pytest -q tests/test_run.py --tb=short; then
+        note "T7 适配器、App 交接或本机隔离检查未通过，停止。"
+        exit 1
+    fi
+    note "T7 模拟会话、App 文件往返和本机隔离通过。"
+    if ! detect_cli codex "/Applications/Codex.app/Contents/Resources/codex" "$HOME/Applications/Codex.app/Contents/Resources/codex"; then
+        note "缺少 Codex，跳过本地模拟接口。"
+        exit 2
+    fi
+    export MEM_TEST_CODEX="$resolved"
+    if ! "$tmp/venv/bin/python" -m pytest -q tests/test_codex_local.py --tb=short; then
+        note "真实 CLI 对接本机模拟接口未通过。"
+        exit 1
+    fi
+    note "T7 真实 CLI 对接本机模拟接口通过。未验证真实模型和交互会话。"
+    exit 0
+fi
+
 note "Mem-Mac v2.5 / ${arch}。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
 
 check_repos() {

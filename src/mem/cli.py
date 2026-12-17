@@ -62,3 +62,46 @@ def context(project: str | None = None, profile: bool = False,
     """预览本地上下文，预算按每四字符一个 token 粗估。"""
     from .context import build
     typer.echo(invoke(build, project, profile, clean, budget), nl=False)
+
+
+@app.command()
+def run(agent: str, project: str | None = None, profile: bool = False,
+        clean: bool = False, budget: int = 4000,
+        batch: str | None = typer.Option(None, "--batch", help="批处理任务，传 - 从标准输入读取"),
+        allow_argv: bool = typer.Option(False, "--allow-argv", help="允许交互首条提示出现在进程参数中")):
+    """在独立目录启动只读 Codex。仅默认项目批处理自动接收交接。"""
+    import sys
+    from .runner import run as start
+    if batch == "-":
+        batch = sys.stdin.read()
+    raise typer.Exit(invoke(start, agent, project, profile, clean, budget, batch, allow_argv))
+
+
+@app.command()
+def doctor():
+    """本地检查项目、同步状态、隔离与 CLI 参数，不请求模型。"""
+    from .runner import doctor as check
+    raise typer.Exit(invoke(check))
+
+
+@app.command("export")
+def export_file(project: str | None = None, budget: int = 4000,
+                output: Path | None = None):
+    """导出本地 Markdown 给聊天 App。默认输出到终端。"""
+    from . import exchange, vault
+    text = invoke(exchange.export_context, project, budget)
+    if output is None:
+        typer.echo(text, nl=False)
+        return
+    target = output.resolve()
+    if any(target.is_relative_to(p) for p in (invoke(config.project_root), invoke(config.vault))):
+        raise typer.BadParameter("请选择项目和 vault 之外的私有位置")
+    invoke(vault.publish, output, text)
+    typer.echo("导出完成，请先审阅再上传")
+
+
+@app.command("import")
+def import_file(path: Path, author: str = typer.Option(..., "--author")):
+    """导入已审阅的 App 回复，校验后入 inbox 并尝试同步。"""
+    from .exchange import import_file as receive
+    typer.echo(invoke(receive, path, author))

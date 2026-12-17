@@ -7,6 +7,7 @@ import uuid
 import frontmatter
 from . import config, facts, gitsync, vault
 from .scan import scan
+from .session import checkout
 
 
 def quarantine(local, src, reason):
@@ -19,6 +20,11 @@ def quarantine(local, src, reason):
 
 
 def ingest(author, now=None):
+    with checkout(recover=True):
+        return _ingest(author, now)
+
+
+def _ingest(author, now=None):
     root = config.vault()
     project = config.project_root()
     if project.is_relative_to(root) or root.is_relative_to(project):
@@ -72,11 +78,18 @@ def ingest(author, now=None):
 
 
 def manual(body):
+    with checkout() as binding:
+        return record(body, "manual", binding)
+
+
+def record(body, author, binding):
+    """Caller holds the checkout lock. Write host metadata only."""
     project = config.project_root()
-    binding = config.read(project / ".mem.toml")["project"]
+    if config.read(project / ".mem.toml")["project"] != binding:
+        raise ValueError("项目绑定已变化")
     now = datetime.now(vault.UTC)
     post = frontmatter.Post(body, project=binding, type="working", status="unverified",
-                            author="manual", created=now, expires=now+timedelta(days=7))
+                            author=config.identifier(author), created=now, expires=now+timedelta(days=7))
     out = config.directory(config.directory(project / ".mem") / "outbox")
     vault.publish(out / "handoff.md", frontmatter.dumps(post))
-    return ingest("manual")
+    return _ingest(author)
