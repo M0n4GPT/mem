@@ -1,0 +1,89 @@
+# T0 · Codex / Gemini CLI 上下文注入验证
+
+**结论　部分完成，尚未通过。** 已验证 CLI 参数和 Git 本地行为。当前 Codex 云会话的文件读写通过。两个独立 CLI 均未取得有效回复，无法选定 T7 交互注入方式。按用户决定，后续在已授权环境补测，用户后续已同意提前建仓并实施 T1–T6，T0 继续作为独立待办。
+
+## 本轮优先验证 Codex
+
+当前会话与新启动的 CLI 是两个独立验证对象。前者通过 Shell 按指定相对路径读取三个合成项目的 .mem/CONTEXT.md，分别将随机词写入 .mem/outbox/handoff.md。验证程序比较预先保存的 SHA-256 摘要，并核对 Git 状态与远端为空。
+
+| 当前云会话的用例 | 随机词写回匹配 | Git 状态符合预期 |
+| --- | --- | --- |
+| 未忽略 | 是 | 是，两文件均可见 |
+| .gitignore | 是 | 是，均忽略 |
+| .git/info/exclude | 是 | 是，均忽略 |
+
+复现时在临时父目录运行 [cloud_probe.py](../scripts/cloud_probe.py)，记下输出路径。由当前 Agent 分别阅读 visible、gitignore、exclude 中的上下文并仅写回随机词，再运行同一脚本加 `--verify <输出路径>`。脚本需与 t0.py 放在同一目录。该测试保留合成目录供检查，不发起新模型请求。它不覆盖自动发现、初始提示、独立 CLI 或跨会话交接。
+
+本轮另行运行 `python3 scripts/t0.py --agent codex --mode prompt`。默认沙箱初始化报只读文件系统，获准重试后 exit=1、echo=False、write=False、401 Unauthorized。未进入文件用例。后续先在授权有效的环境验证 Codex，Gemini 可单独补测。
+
+## 1. 首轮环境与尝试
+
+云工作区 Linux，系统 UTC 日期 2026-12-17。Python 3.12.14、Git 2.56.1、Node 24.22.3。所有测试项目均为临时本地仓库，无远端。未使用用户项目或真实记忆。以下仅保留脱敏的诊断摘要。
+
+| 项目 | Codex | Gemini CLI |
+| --- | --- | --- |
+| 来源与版本 | 已安装 codex-cli 0.172.0-alpha.2 | 临时目录通过 npm 安装 @google/gemini-cli 0.74.0，未全局安装 |
+| 实测帮助 | codex --help、codex exec --help | gemini --help |
+| 交互候选 | codex [PROMPT] | gemini -i PROMPT，帮助亦列出位置参数 |
+| 批处理候选 | codex exec --ephemeral -s workspace-write -o FILE PROMPT，帮助说明也可从 stdin 读取 | gemini -p PROMPT，帮助说明会附加到 stdin 输入 |
+| 真实请求 | 受限环境初始化失败，报只读文件系统。获准重试后 CLI 显示合成提示，但模型列表请求返回 HTTP 401，访问令牌刷新失败，无有效回复 | 默认 HOME 无法创建 .gemini 且未配置身份验证。改用可写临时 HOME 复测仍提示设置认证方式，脚本 exit=41、echo=False、write=False |
+| 可得结论 | login status 显示已登录不等于模型请求成功。后续脚本复测在首轮因用户选择延期被自动审批拦截，未执行 | 失败发生在认证阶段，不能据此判定 outbox 不可写 |
+
+## 2. 矩阵与证据边界
+
+| 用例 | 本地 Python 和 Git | 独立 Codex CLI | 独立 Gemini CLI |
+| --- | --- | --- | --- |
+| 直接首条提示中的随机词 | 不适用 | 批处理认证失败，交互待测 | 批处理认证失败，交互待测 |
+| cwd 下 .mem/CONTEXT.md，未忽略 | 可读写，Git 列出两文件 | 待测 | 待测 |
+| .gitignore 写入 /.mem/ | 可读写，Git 不列出两文件 | 待测 | 待测 |
+| .git/info/exclude 写入 /.mem/ | 可读写，Git 不列出两文件 | 待测 | 待测 |
+| 模型写 .mem/outbox/handoff.md | 仅 Python 写入已验证 | 待测 | 待测 |
+
+本地验证使用 `git status --porcelain -uall -- .mem/`，两个文件均为新建、从未被跟踪。忽略规则对已跟踪文件无此保证。文件测试验证端到端可达性，模型可能改用 Shell 读取，不能推断某个内置工具的具体过滤规则。
+
+```text
+local visible PASS visible
+local gitignore PASS ignored
+local exclude PASS ignored
+```
+
+## 3. 复跑步骤
+
+在工具目录使用 Python 3.11+。脚本见 [scripts/t0.py](../scripts/t0.py)。无参数只跑本地测试，不启动模型。不要使用 python -O，以免禁用断言。
+
+```bash
+python3 scripts/t0.py
+```
+
+**以下步骤留待后续明确安排的真实联调。** 在已登录目标 CLI 的个人测试环境核对版本和帮助，不把凭据放入项目、提示或报告。每种模式每端最多发起 4 次会话，会消耗模型用量。批处理的 Gemini 使用 auto_edit，交互模式保留客户端默认审批。只批准合成临时目录内的测试操作，遇到额外权限请求就停止。
+
+```bash
+codex --version
+codex --help
+codex exec --help
+python3 scripts/t0.py --agent codex
+python3 scripts/t0.py --agent codex --interactive
+
+# Gemini 后续单独验证
+gemini --version
+gemini --help
+python3 scripts/t0.py --agent gemini
+python3 scripts/t0.py --agent gemini --interactive
+```
+
+- `prompt` 直接在首条提示中提供随机值，无 CONTEXT 文件。其余三种模式只在文件内保存随机词，提示中只给相对路径。每次换独立临时仓库，避免上一回合污染。
+- 交互模式要求看到模型回答后退出客户端，再将回答粘贴给脚本核对。记录是否需要手动信任、读写审批，是否改变了默认工具。不要从文件取答案代替模型回答。
+- 基线失败时脚本停止。若只是写入失败，可指定 `--mode visible`、`--mode gitignore` 或 `--mode exclude` 分别排查。在同一命令追加 `--interactive` 测交互行为。
+- 结果按客户端版本、交互/批处理、模式、exit、echo、write、是否需要人为操作记录。echo 和 write 都要求去除首尾空白后与随机值完全相同。非零退出、超时、缺文件、输出多余文本均需诊断。失败用例不标为通过。
+
+## 4. 决策门槛
+
+本轮只以 Codex CLI 为优先验证对象。每个 CLI 接入时都需实测三种文件条件与直接提示，至少确定一种交互方式能准确复述并写回，且实际部署时 .mem/ 不会意外入项目版本库。若忽略导致读失败，可验证直接提示加被忽略的 outbox 写入，需额外检查参数长度及本地进程暴露。若写入也失败，保留手工恢复方案并报告阻塞。不能为通过测试关闭沙箱或开启全量自动审批。
+
+脚本全矩阵退出成功比选定一条可行路线更严格。即使批处理通过，也要单独验收交互路径。完成后将下表补齐、向用户展示结论并停下。
+
+| 客户端及版本 | 模式 | 用例 | exit | echo | write | 人工介入 | 是否选用及原因 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Gemini 0.74.0 | 批处理 | prompt | 41 | 否 | 否 | 缺授权 | 未定 |
+| Codex 0.172.0-alpha.2 | 批处理初探 | 仅复述 | 未记录 | 无有效回答 | 未请求 | 需重新认证 | 未定 |
+| Codex 0.172.0-alpha.2 | 本轮批处理复测 | prompt | 1 | 否 | 否 | HTTP 401 | 未定 |

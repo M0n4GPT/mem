@@ -1,0 +1,15 @@
+[project]
+name = "mem"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["typer>=0.15,<1", "python-frontmatter>=1.1,<2", "pyyaml>=6,<7"]
+
+[project.scripts]
+mem = "mem.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
