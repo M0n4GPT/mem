@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import re
 import subprocess
 import pytest
 
@@ -59,7 +60,6 @@ fi
         p.chmod(0o700)
     # Construct pinned test archives, never download or run real clients.
     import hashlib
-    import re
     import tarfile
     import zipfile
 
@@ -94,10 +94,12 @@ cp "$HOME/${target##*/}" "$target"
     (bins / "curl").chmod(0o700)
     env = dict(os.environ, CASE=case, TMPDIR=str(tmp_path), PATH=str(bins)+":/usr/bin:/bin")
     answers = ("n\n" if case == "decline" else "y\n")*4
-    proc = subprocess.run(["bash", str(launcher)], env=env, capture_output=True,
+    proc = subprocess.run([os.getenv("MEM_TEST_BASH", "bash"), str(launcher)], env=env, capture_output=True,
                           text=True, input=answers, timeout=30)
     assert (proc.returncode == 0) == (case in ("pass", "download", "broken")), (proc.stdout, proc.stderr)
     report = next(tmp_path.glob("mem-result-*")).read_text()
+    assert "Mem-Mac v2.1 / arm64。" in report
+    assert "unbound variable" not in proc.stderr
     assert not list(tmp_path.glob("mem-run.*"))
     if case in ("bad_hash", "decline"):
         assert not (tmp_path/"projects").exists() and not (tmp_path/"actions").exists()
@@ -107,6 +109,8 @@ cp "$HOME/${target##*/}" "$target"
             assert not (tmp_path / "requests").exists()
         return
     if case == "download":
+        assert proc.stdout.count("？退出后清理程序。") == 2
+        assert report.count("架构 arm64。") == 2
         assert (tmp_path/"gh-ok").exists() and (tmp_path/"logged-in").exists()
     if case == "broken":
         assert report.count("已找到但启动失败") == 2
@@ -116,3 +120,9 @@ cp "$HOME/${target##*/}" "$target"
     assert len(set((tmp_path / "projects").read_text().splitlines())) == (1 if case == "401" else 4)
     assert (tmp_path / "actions").read_text().count("repo create") == (0 if case in ("wrong","public") else 2)
     assert not list(tmp_path.glob("mem-run.*"))
+
+
+def test_utf8_variable_boundaries():
+    # Bash 3.2 can consume the first byte of UTF-8 punctuation as part of a name.
+    script = (Path(__file__).resolve().parents[1] / "scripts/Mem-Mac.command").read_text()
+    assert not re.findall(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]", script)

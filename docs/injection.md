@@ -87,3 +87,9 @@ python3 scripts/t0.py --agent gemini --interactive
 | Gemini 0.74.0 | 批处理 | prompt | 41 | 否 | 否 | 缺授权 | 未定 |
 | Codex 0.172.0-alpha.2 | 批处理初探 | 仅复述 | 未记录 | 无有效回答 | 未请求 | 需重新认证 | 未定 |
 | Codex 0.172.0-alpha.2 | 本轮批处理复测 | prompt | 1 | 否 | 否 | HTTP 401 | 未定 |
+
+## Mac 启动器 v2.1 · 第 110 行修复
+
+用户运行 v2 时在第 110 行遇到 `arch?: unbound variable`，执行在下载、登录和创建仓库前中止。Linux 上使用 GNU Bash 3.2.57、LC_ALL=en_US（ISO-8859-1）和模拟的 Darwin/arm64 输出复现了同一行的报错。用户 Mac 的具体区域设置未知。
+
+第 54、59、110 行中紧跟中文标点的变量改为带花括号的展开。相同设置下新版通过两次下载提示，选择跳过和模拟下载失败均能继续生成摘要。新增静态检查和启动输出断言。可通过 MEM_TEST_BASH 指定回归测试使用的 Bash 可执行文件。云端模拟不能确认 Mac 的真实 CLI 登录、私库状态或 T0 结果。

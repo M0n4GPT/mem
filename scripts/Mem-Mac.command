@@ -51,12 +51,12 @@ fetch_cli() {
         url="https://github.com/openai/codex/releases/download/rust-v0.178.0/$asset"
         label="OpenAI Codex CLI 0.178.0（约 128 MB）"
     fi
-    if ! confirm_action "从官方 GitHub Releases 临时下载、校验并运行 $label？退出后清理程序。"; then
+    if ! confirm_action "从官方 GitHub Releases 临时下载、校验并运行 ${label}？退出后清理程序。"; then
         note "$tool 未选择下载。"
         return 1
     fi
     file="$tmp/$asset"
-    note "$tool 正在下载，架构 $arch。"
+    note "$tool 正在下载，架构 ${arch}。"
     if ! curl -q --fail --location --show-error --progress-bar --proto '=https' --proto-redir '=https' \
         --connect-timeout 15 --retry 2 --max-time 300 "$url" -o "$file"; then
         note "$tool 下载失败，请检查网络或设备管理策略。"
@@ -107,7 +107,7 @@ detect_cli() {
 
 arch=$(uname -m)
 mkdir "$tmp/bin"
-note "Mem-Mac v2 / $arch。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
+note "Mem-Mac v2.1 / ${arch}。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
 
 check_repos() {
     local client account
