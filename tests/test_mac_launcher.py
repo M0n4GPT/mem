@@ -5,9 +5,11 @@ import subprocess
 import pytest
 
 
-@pytest.mark.parametrize("case", ["pass", "wrong", "public", "401", "missing", "download", "bad_hash", "decline", "broken"])
+@pytest.mark.parametrize("case", ["pass", "wrong", "public", "401", "missing", "download", "bad_hash", "decline", "broken", "codex_only", "eof"])
 def test_launcher(tmp_path, case):
     launcher = tmp_path / "Mem-Mac.command"
+    if case in ("codex_only", "eof"):
+        launcher = tmp_path / "Mem-Codex.command"
     source = Path(__file__).resolve().parents[1] / "scripts/Mem-Mac.command"
     # Restrict the test to stubs even if a real GitHub CLI is installed.
     launcher.write_text(source.read_text().replace('/opt/homebrew/bin:/usr/local/bin:', ''))
@@ -64,7 +66,7 @@ fi
     import zipfile
 
     text = launcher.read_text().replace("/Applications/Codex.app", "/absent/Codex.app")
-    if case in ("download", "bad_hash", "decline", "broken"):
+    if case in ("download", "bad_hash", "decline", "broken", "codex_only", "eof"):
         text = text.replace('for candidate in "$(type -P "$tool" || true)" "$@";',
                             'for candidate in "$HOME/.local/bin/$tool";')
         gh = tmp_path / "gh_2.108.0_macOS_arm64.zip"
@@ -94,13 +96,28 @@ cp "$HOME/${target##*/}" "$target"
     (bins / "curl").chmod(0o700)
     env = dict(os.environ, CASE=case, TMPDIR=str(tmp_path), PATH=str(bins)+":/usr/bin:/bin")
     answers = ("n\n" if case == "decline" else "y\n")*4
+    if case == "codex_only":
+        answers = "\nY\n"
+    if case == "eof":
+        answers = ""
     proc = subprocess.run([os.getenv("MEM_TEST_BASH", "bash"), str(launcher)], env=env, capture_output=True,
                           text=True, input=answers, timeout=30)
-    assert (proc.returncode == 0) == (case in ("pass", "download", "broken")), (proc.stdout, proc.stderr)
+    assert (proc.returncode == 0) == (case in ("pass", "download", "broken", "codex_only")), (proc.stdout, proc.stderr)
     report = next(tmp_path.glob("mem-result-*")).read_text()
-    assert "Mem-Mac v2.1 / arm64。" in report
+    assert "Mem-Mac v2.2 / arm64。" in report
     assert "unbound variable" not in proc.stderr
     assert not list(tmp_path.glob("mem-run.*"))
+    if case in ("codex_only", "eof"):
+        assert not (tmp_path / "actions").exists()
+        assert "GitHub 私库" not in report
+        if case == "eof":
+            assert "未读到终端输入" in report
+            assert not (tmp_path/"requests").exists()
+        else:
+            assert "请输入 y 或 n" in proc.stdout
+            assert "Codex 本机批处理 通过" in report
+            assert (tmp_path/"requests").read_text() == "download\n"
+        return
     if case in ("bad_hash", "decline"):
         assert not (tmp_path/"projects").exists() and not (tmp_path/"actions").exists()
         if case == "bad_hash":

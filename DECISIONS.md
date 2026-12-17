@@ -3,7 +3,7 @@
 ## 已确认
 
 - 本轮优先验证 GPT／Codex，保留 Gemini，后续接入 Claude 和豆包。T0 真实联调保留待办，T1–T6 先行，T7 暂不实施。
-- 用户已授权提前创建 M0n4GPT/mem 与 M0n4GPT/agent-memory，均为私有仓库。当前集成建仓返回 403，待可用权限。
+- 用户已在 Mac 完成 M0n4GPT/mem 与 M0n4GPT/agent-memory 建仓，云端复核均为私有仓库。工具和空白记忆模板分开保存。
 - 首版仅本地 CLI + 私有 Git + Markdown。Agent 的记忆写入只走项目 outbox，可信宿主负责入库。
 - 真实 GitHub 不参与测试。仅用个人试点项目，禁写公司和他人敏感信息。
 

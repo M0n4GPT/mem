@@ -17,14 +17,30 @@ cd "$tmp"
 note() { printf '%s\n' "$*" | tee -a "$report"; }
 echo "结果保存在 $report"
 note "本机检查 $(date -u +%FT%TZ)"
-note "只创建缺失的私有空库，最多启动 4 个 Codex 会话，使用随机测试数据。"
+codex_only=no
+case "${0##*/}" in Mem-Codex*) codex_only=yes ;; esac
+if [ "${1:-}" = --codex-only ]; then codex_only=yes; fi
+if [ "$codex_only" = yes ]; then
+    note "仅验证 Codex，不调用 gh，不操作仓库。最多启动 4 个会话，使用随机测试数据。"
+else
+    note "只创建缺失的私有空库，最多启动 4 个 Codex 会话，使用随机测试数据。"
+fi
 
 # Explicit, per-tool consent. Only pinned, hash-checked release assets may run.
 confirm_action() {
     local response
-    printf '%s [y/N] ' "$1"
-    IFS= read -r response || return 1
-    case "$response" in y|Y|yes|YES) return 0;; *) return 1;; esac
+    while true; do
+        printf '%s [y 确认 / n 跳过] ' "$1"
+        if ! IFS= read -r response; then
+            note "未读到终端输入，跳过此操作。请在 Mac 终端直接运行。"
+            return 1
+        fi
+        case "$response" in
+            y|Y|yes|YES) return 0 ;;
+            n|N|no|NO) return 1 ;;
+            *) printf '%s\n' "请输入 y 或 n，再按回车。" ;;
+        esac
+    done
 }
 
 fetch_cli() {
@@ -107,7 +123,7 @@ detect_cli() {
 
 arch=$(uname -m)
 mkdir "$tmp/bin"
-note "Mem-Mac v2.1 / ${arch}。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
+note "Mem-Mac v2.2 / ${arch}。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
 
 check_repos() {
     local client account
@@ -223,7 +239,7 @@ run_case() {
 
 repos=未完成
 model=未完成
-check_repos && repos=通过
+if [ "$codex_only" = no ]; then check_repos && repos=通过; fi
 # No GitHub login variables are needed by the model probes.
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 if ! detect_cli codex /Applications/Codex.app/Contents/Resources/codex \
@@ -255,8 +271,8 @@ else
         fi
     fi
 fi
-note "GitHub 私库 $repos"
+if [ "$codex_only" = no ]; then note "GitHub 私库 $repos"; fi
 note "Codex 本机批处理 $model"
 note "交互式启动和完整 mem run 尚未验收。"
 echo "可将本地结果文件拖回对话，不需要发送任何凭据。"
-[ "$repos" = 通过 ] && [ "$model" = 通过 ]
+{ [ "$codex_only" = yes ] || [ "$repos" = 通过 ]; } && [ "$model" = 通过 ]
