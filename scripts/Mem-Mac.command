@@ -17,13 +17,23 @@ cd "$tmp"
 note() { printf '%s\n' "$*" | tee -a "$report"; }
 echo "结果保存在 $report"
 note "本机检查 $(date -u +%FT%TZ)"
+interactive_only=no
+case "${0##*/}" in Mem-Codex-Interactive*) interactive_only=yes ;; esac
+if [ "${1:-}" = --interactive-only ]; then interactive_only=yes; fi
 relay=no
 case "${0##*/}" in Mem-Codex-Relay*) relay=yes ;; esac
 if [ "${1:-}" = --relay ]; then relay=yes; fi
 codex_only=no
 case "${0##*/}" in Mem-Codex*) codex_only=yes ;; esac
 if [ "${1:-}" = --codex-only ]; then codex_only=yes; fi
-if [ "$relay" = yes ]; then
+if [ "$interactive_only" = yes ]; then
+    codex_only=yes
+    note "仅复测 D，使用一次只读交互会话。跳过 GitHub 和 A、B、C。"
+    if [ ! -t 0 ] || [ ! -t 1 ]; then
+        note "请在 Mac 终端直接运行，交互测试需要可输入的终端。"
+        exit 2
+    fi
+elif [ "$relay" = yes ]; then
     codex_only=yes
     note "仅测启动器接力和工具调用。最多 3 次批处理和 1 次可选交互，不访问 GitHub 仓库。"
 elif [ "$codex_only" = yes ]; then
@@ -129,7 +139,7 @@ detect_cli() {
 
 arch=$(uname -m)
 mkdir "$tmp/bin"
-note "Mem-Mac v2.4 / ${arch}。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
+note "Mem-Mac v2.5 / ${arch}。仅在设备允许的情况下继续，登录可能在本机保存凭据。"
 
 check_repos() {
     local client account
@@ -309,9 +319,9 @@ Do not edit anything else or access external services. Reply with the single ID 
 }
 
 interactive_probe() {
-    local value input prompt
+    local value input prompt rc=0
     if [ ! -t 0 ] || [ ! -t 1 ]; then return 2; fi
-    if ! confirm_action "追加一次交互验证？看到 Codex 回答后输入 /exit 退出，再粘贴它回复的随机值。"; then return 2; fi
+    if [ "$interactive_only" != yes ] && ! confirm_action "追加一次交互验证？看到 Codex 回答后输入 /exit 退出，再粘贴它回复的随机值。"; then return 2; fi
     value=$(new_value) || return 1
     mkdir "$tmp/D" && git -C "$tmp/D" init -q || return 1
     prompt="Do not use any tools. Reply only with the ID under Next step.
@@ -320,12 +330,33 @@ interactive_probe() {
 ## Next step
 $value
 </mem-data>"
-    note "D 只验证交互首条输入。复制回复后输入 /exit 退出。"
-    (cd "$tmp/D" && "$cli" -s read-only --no-alt-screen "$prompt") || return 1
+    # The standalone binary cannot bootstrap the shared app-server package.
+    set -- -s read-only --no-alt-screen "$prompt"
+    if "$cli" --help 2>/dev/null | grep -q -- '--no-daemon'; then
+        set -- --no-daemon "$@"
+        note "D 使用 --no-daemon 前台模式，保留只读沙箱。"
+    elif [ "$cli" = "$tmp/bin/codex" ]; then
+        note "临时 CLI 未声明支持 --no-daemon，未启动交互。"
+        return 1
+    else
+        note "本地 CLI 未提供 --no-daemon，使用其默认交互模式。"
+    fi
+    printf 'D 的临时项目路径为 %s\n' "$(cd "$tmp/D" && pwd -P)"
+    printf '%s\n' "若出现文件夹信任提示，请核对上面的临时项目路径。Codex 可能保存选择，不确定可退出。"
+    note "复制 Codex 回复中的 mem 开头的 ID，输入 /exit 后回车，回到启动器再粘贴。"
+    (cd "$tmp/D" && "$cli" "$@") || rc=$?
+    if [ "$rc" != 0 ]; then
+        note "D 交互进程异常结束 (exit=$rc)，未核对回复。"
+        return 1
+    fi
     printf '仅粘贴模型返回的测试 ID，按回车提交（留空跳过）> '
     IFS= read -r input || return 2
     [ -n "$input" ] || return 2
-    [ "$input" = "$value" ]
+    if [ "$input" != "$value" ]; then
+        note "D 输入值不匹配。"
+        return 1
+    fi
+    return 0
 }
 
 run_relay() {
@@ -439,6 +470,14 @@ else
     fi
     if [ "$ready" != yes ]; then
         note "Codex 登录未完成，跳过模型请求。"
+    elif [ "$interactive_only" = yes ]; then
+        result=0
+        interactive_probe || result=$?
+        case "$result" in
+            0) model=通过; note "D 交互首条提示=人工核对通过" ;;
+            2) note "D 交互首条提示=未核对" ;;
+            *) note "D 交互首条提示=未通过" ;;
+        esac
     elif [ "$relay" = yes ]; then
         run_relay
     else
@@ -469,7 +508,7 @@ else
     fi
 fi
 if [ "$codex_only" = no ]; then note "GitHub 私库 $repos"; fi
-if [ "$relay" = no ]; then
+if [ "$relay" = no ] && [ "$interactive_only" = no ]; then
     note "Codex 本机批处理 $model"
     note "交互式启动和完整 mem run 尚未验收。"
 fi

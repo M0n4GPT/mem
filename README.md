@@ -1,6 +1,6 @@
 # mem
 
-个人 Markdown 记忆工具，适用于有独立 Git 仓库的个人试点项目。已实现 T1–T6。当前可以手工交接、同步和预览。独立 Codex CLI 真实注入待 T0，尚无自动启动、自动交接、审核和跨客户端集成。目标系统为 macOS，本次测试环境为 Linux。
+个人 Markdown 记忆工具，适用于有独立 Git 仓库的个人试点项目。已实现 T1–T6。当前可以手工交接、同步和预览。Mac 上 Codex CLI 的合成批处理接力已通过，交互模式和直接文件操作仍待验收，尚无自动启动、自动交接、审核和跨客户端集成。目标系统为 macOS，本次测试环境为 Linux。
 
 ## 在 Mac 离线试跑
 
@@ -58,7 +58,9 @@ bash scripts/create-private-repos.sh
 
 ## Mac 接力验证
 
-当前推荐先执行 `bash scripts/Mem-Mac.command --relay`。独立下载包中的 Mem-Codex-Relay.command 可直接双击。无需 gh。临时下载仍须确认。
+仅复测交互 D 时，运行 `bash scripts/Mem-Mac.command --interactive-only` 或双击 `Mem-Codex-Interactive.command`。支持时使用 `--no-daemon`，保留只读沙箱。此入口不调用 gh，也不运行 A、B、C。
+
+完整测试请执行 `bash scripts/Mem-Mac.command --relay`。独立下载包中的 Mem-Codex-Relay.command 可直接双击。无需 gh。临时下载仍须确认。
 
 分别报告启动器从 A 向 B 传递下一步、Codex 直接读写临时文件、可选交互首条输入。只使用随机 ID，不把验证内容写入正式记忆库。接力模式退出码只反映 A、B。详见 [验证记录](docs/injection.md)。
 
