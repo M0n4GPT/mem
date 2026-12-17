@@ -55,3 +55,11 @@ bash scripts/create-private-repos.sh
 自动同步只处理宿主已校验的新 inbox 文件。人工改动正式文件后需要人工审阅、提交与推送。断网时请留意“已保存到本地”提示，尚未证明另一台设备已收到。校验失败的交接保存在项目的 .mem/rejected/，可能含原始敏感内容。正则只能发现部分凭据。Git 忽略规则不能代替权限隔离。
 
 [技术方案](SPEC.md) · [验证记录](docs/injection.md) · [决策与待办](DECISIONS.md)
+
+## Mac 独立会话验证
+
+在 Mac 双击 scripts/Mem-Mac.command 或在终端用 bash 运行它。需要本机 Git、已授权的 Codex CLI，建仓另需有权限的 gh。只核对 M0n4GPT 并创建缺失的两个空私库，不向 GitHub 推送测试数据。即使 gh 不可用也会继续 Codex 验证。
+
+脚本最多执行四次独立 codex exec，使用本机授权及额度。第一个会话通过提示收到随机值并写回，第二个会话从另一个临时项目读取第一份交接并写回，另测普通文件和 .gitignore。脚本使用 .git/info/exclude 忽略第二个项目的 .mem/。每次执行限时 150 秒。临时文件在正常退出时清理，本机 Codex 可能保留会话历史。
+
+同目录（无写权限时为用户主目录）的 mem-result-* 是本地诊断摘要，不会自动回传。若认证失败，请在本机检查 codex login status。若 macOS 拦截启动，请先核对文件内容和来源，不要关闭系统安全保护。批处理验证不证明交互式首条提示注入成功，也不涵盖完整的 mem run。
