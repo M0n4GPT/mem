@@ -10,8 +10,8 @@ import subprocess
 import sys
 import tempfile
 
-from mem import diagnostics, exchange, vault
-from mem.isolation import ERRORS
+from mem import adapters, diagnostics, exchange, vault
+from mem.isolation import ERRORS, Sandbox
 
 PROJECT = "relay"
 FIELDS = vault.HEADINGS
@@ -112,6 +112,37 @@ class Machine:
         return auth
 
 
+def access_summary(box):
+    """On macOS only, test the fixed paths without reading or printing file data."""
+    if sys.platform != "darwin":
+        return ""
+    # Open only. Missing optional files are normal. No paths or raw errors in reports.
+    probe = """
+export LC_ALL=C
+for f in /etc/codex/managed_config.toml /etc/codex/requirements.toml /etc/codex/config.toml /etc/codex/agents "$CODEX_HOME/config.toml" "$CODEX_HOME/auth.json"; do
+    if err=$( ( : < "$f" ) 2>&1 ); then
+        echo OPEN
+    else
+        case "$err" in
+            *"No such file or directory"*) echo MISSING ;;
+            *"Operation not permitted"*|*"Permission denied"*) echo DENIED ;;
+            *) echo UNKNOWN ;;
+        esac
+    fi
+done
+"""
+    try:
+        result = box.execute(["/bin/bash", "--noprofile", "--norc", "-c", probe],
+                             timeout=5, stdin=subprocess.DEVNULL, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        return " pathcheck=UNKNOWN"
+    keys = ("managed", "requirements", "system", "agents", "config", "auth")
+    values = result.stdout.splitlines()
+    if result.returncode or len(values) != len(keys) or not set(values) <= {"OPEN", "MISSING", "DENIED", "UNKNOWN"}:
+        return " pathcheck=UNKNOWN"
+    return " " + " ".join(f"{k}={v}" for k, v in zip(keys, values, strict=True))
+
+
 class Relay:
     def __init__(self, work, executable, client="chatgpt"):
         require(client in CLIENTS, "不支持的客户端标签")
@@ -144,6 +175,26 @@ class Relay:
         b.attach(self.exe)
         self.auth = a.attach(self.exe)
         self.expected = (self.first[0], self.first[1], a.head, self.first[3] + "/" + self.challenge)
+
+    def prelogin(self):
+        # A normal status check in a brand-new home must reach "Not logged in".
+        # Use the same executable, sandbox, config and auth directory as mem run.
+        with tempfile.TemporaryDirectory(prefix="mem-run-", dir=self.a.env["TMPDIR"]) as tmp:
+            box = Sandbox(self.exe, Path(tmp).resolve(), self.auth)
+            try:
+                box.check([("VAULT", self.a.repo / "INDEX.md"),
+                           ("CONFIG", self.a.home / ".config/mem/config.toml"),
+                           ("PROJECT", self.a.project / ".mem.toml")])
+            except ValueError as exc:
+                raise CheckFailed(str(exc)) from None
+            result = adapters.login_status(box)
+            if not result.returncode:
+                raise CheckFailed("空白环境意外显示已登录，已停止")
+            lines = (result.stdout + "\n" + result.stderr).strip().splitlines()
+            if result.returncode == 1 and [s.strip().lower() for s in lines if s.strip()] == ["not logged in"]:
+                return
+            detail = diagnostics.classify(result, prelogin=True)
+            raise CheckFailed("登录前检查未通过，未打开浏览器 · " + detail + access_summary(box))
 
     def snapshot(self, repo, ref):
         return self.a.git(repo, "ls-tree", "-r", ref, "--", "INDEX.md", "profile.md", "projects")
@@ -284,6 +335,8 @@ def main():
             (relay.auth / "config.toml").write_text('cli_auth_credentials_store = "file"\n')
             relay.a.mem("doctor")
             report(f"T9 · 本机隔离探针及 CLI 参数通过，手工中转端 {args.client}")
+            relay.prelogin()
+            report("T9 · 登录前检查通过，沙箱内 Codex 正确识别空白登录状态")
             print("需要在官方页面临时登录 Codex，程序正常退出时清理临时授权目录。"
                   "只在许可设备运行，最多发起两次真实批处理，可能消耗额度。", flush=True)
             if input("同意继续？[y/N] ").strip().lower() not in ("y", "yes"):
@@ -293,8 +346,17 @@ def main():
             login = subprocess.run([relay.exe, "login"], cwd=relay.a.home,
                                    env=dict(relay.a.env, CODEX_HOME=str(relay.auth)), timeout=300)
             require(not login.returncode, "本机临时登录失败")
-            report("T9 · 本机临时登录完成，正在隔离环境内检查授权可见性")
-            relay.a.mem("doctor", "--login")
+            stored = (relay.auth / "auth.json").is_file()
+            report("T9 · 本机临时登录完成，专用授权文件" + ("已生成" if stored else "未发现")
+                   + "，正在隔离环境内检查授权可见性")
+            try:
+                relay.a.mem("doctor", "--login")
+            except CheckFailed as exc:
+                if sys.platform != "darwin" or "CX-" not in str(exc):
+                    raise
+                with tempfile.TemporaryDirectory(dir=relay.a.env["TMPDIR"]) as work:
+                    box = Sandbox(relay.exe, Path(work).resolve(), relay.auth)
+                    raise CheckFailed(str(exc) + access_summary(box)) from None
             report("T9 · 隔离环境下的 Codex 已识别登录状态，尚未验证模型服务")
             output = args.report.with_name(args.report.name + "-app.md")
             exercise(relay, output, report)

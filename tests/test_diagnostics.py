@@ -117,9 +117,73 @@ def test_t9_login_gate_and_cleanup(tmp_path, monkeypatch, cache_exists):
             raise t9.CheckFailed("CX-LOGIN phase=LOGIN exit=1")
 
     monkeypatch.setattr(t9.Relay, "setup", setup)
+    monkeypatch.setattr(t9.Relay, "prelogin", lambda self: steps.append(("prelogin",)))
+    monkeypatch.setattr(t9, "access_summary", lambda box: " auth=MISSING")
     monkeypatch.setattr(t9.subprocess, "run", login)
     monkeypatch.setattr(t9.Machine, "mem", check)
     monkeypatch.setattr(t9, "exercise", lambda *args: pytest.fail("unexpected model request"))
     assert t9.main() == 1
-    assert steps == [("doctor",), ("login",), ("doctor", "--login")]
-    assert "CX-LOGIN" in report.read_text() and not homes[0].exists()
+    assert steps == [("doctor",), ("prelogin",), ("login",), ("doctor", "--login")]
+    assert "CX-LOGIN" in report.read_text() and "auth=MISSING" in report.read_text()
+    assert not homes[0].exists()
+
+
+@pytest.mark.parametrize("msg,expected", [
+    ("Error loading configuration: Operation not permitted (os error 1)", "CONFIGREAD"),
+    ("Failed to read requirements file /etc/codex/requirements.toml: Permission denied", "SYSTEMCFG"),
+    ("error checking login status: Operation not permitted", "LOGINREAD"),
+    ("cannot open /hidden/auth.json: Permission denied", "AUTHFILE"),
+    ("CODEX_HOME: read-only file system", "HOMEDIR"),
+    ("Operation not permitted", "PERMISSION"),
+])
+def test_denial_scope(msg, expected):
+    report = diagnostics.classify(error(stderr=msg + " private-name"), login=True)
+    assert report.startswith(f"CX-{expected} phase=LOGIN exit=1")
+    assert "private-name" not in report and "/" not in report
+    assert diagnostics.from_report(report) == report
+
+
+@pytest.mark.parametrize("status,stderr,expected", [
+    (1, "Not logged in\n", None),
+    (0, "Logged in", "空白环境意外"),
+    (1, "Error loading configuration: Permission denied", "CX-CONFIGREAD phase=PRELOGIN"),
+    (1, "Permission denied\nNot logged in", "登录前检查未通过"),
+    (2, "Not logged in", "登录前检查未通过"),
+    (1, "arbitrary private output", "CX-NOLOGIN phase=PRELOGIN"),
+])
+def test_t9_before_browser(status, stderr, expected, tmp_path, monkeypatch):
+    report = tmp_path / "report"
+    monkeypatch.setattr(t9.sys, "argv", ["t9.py", "--codex", "/bin/false", "--report", str(report)])
+    monkeypatch.setattr(t9.Relay, "setup", lambda self: setattr(self, "auth", self.a.home))
+    monkeypatch.setattr(t9.Machine, "mem", lambda self, *args: None)
+    monkeypatch.setattr(t9.Sandbox, "check", lambda *args: None)
+    monkeypatch.setattr(t9, "access_summary", lambda box: "")
+    def invoke(box, args, **kwargs):
+        assert args[1:] == ["login", "status"] and kwargs["capture_output"]
+        return error(stderr=stderr, status=status)
+    monkeypatch.setattr(t9.Sandbox, "execute", invoke)
+    monkeypatch.setattr(t9.subprocess, "run", lambda *a, **kw: pytest.fail("unexpected browser"))
+    def confirm(*args):
+        assert expected is None
+        return "n"
+    monkeypatch.setattr("builtins.input", confirm)
+    assert t9.main() == (1 if expected else 2)
+    text = report.read_text()
+    assert (expected or "登录前检查通过") in text
+    assert "private" not in text
+
+
+def test_access_checks_redact_and_recognize_missing(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(t9, "sys", SimpleNamespace(platform="darwin"))
+    (tmp_path / "config.toml").write_text("synthetic-private")
+    (tmp_path / "agents").mkdir()
+    def invoke(args, **kw):
+        args[0] = os.getenv("MEM_TEST_BASH", "/bin/bash")
+        args[-1] = args[-1].replace("/etc/codex/", "./")
+        return subprocess.run(args, cwd=tmp_path, text=True, env={"CODEX_HOME": str(tmp_path)}, **kw)
+    summary = t9.access_summary(SimpleNamespace(execute=invoke))
+    assert summary == " managed=MISSING requirements=MISSING system=OPEN agents=OPEN config=OPEN auth=MISSING"
+    def bad_output(*args, **kw):
+        return error(stdout="OPEN\nDENIED\nprivate\nOPEN\nOPEN\nOPEN", status=0)
+    assert t9.access_summary(SimpleNamespace(execute=bad_output)) == " pathcheck=UNKNOWN"

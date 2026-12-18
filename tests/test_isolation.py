@@ -86,6 +86,10 @@ def test_mac_profile_and_paths(tmp_path, monkeypatch):
     assert '(mac-policy-name "Sandbox") (mac-syscall-number 67)' in profile
     assert '(mac-policy-name "vnguard")' in profile
     assert '(subpath "/private/var/db")' not in profile
+    assert '(subpath "/private/etc")' not in profile
+    assert '(subpath "/private/etc/codex")' not in profile
+    for path in ("config.toml", "requirements.toml", "managed_config.toml", "agents"):
+        assert f'(literal "/private/etc/codex/{path}")' in profile
     assert profile.count("(") == profile.count(")")
 
 

@@ -39,7 +39,10 @@ MAC_PROFILE = """
 (allow ipc-posix-shm-read* (ipc-posix-name "apple.shm.notification_center"))
 (allow file-read-metadata)
 (allow file-test-existence
+  (path-ancestors (param "WORK")) (path-ancestors (param "AUTH"))
+  (path-ancestors (param "CLI"))
   (literal "/etc") (literal "/tmp") (literal "/var")
+  (literal "/private/etc") (literal "/private/etc/codex")
   (literal "/System/Volumes") (literal "/System/Volumes/Data")
   (literal "/System/Volumes/Data/private"))
 (allow file-read* file-test-existence
@@ -56,6 +59,13 @@ MAC_PROFILE = """
   (subpath "/usr/share") (subpath "/dev") (literal "/private/var/select/sh")
   (subpath "/private/etc/ssl")
   (literal "/private/etc/resolv.conf") (subpath "/private/var/db/timezone"))
+; Codex loads system policy before checking credentials. Only these exact
+; files and the agents directory itself, never the whole /etc tree.
+(allow file-read* file-test-existence
+  (literal "/private/etc/codex/managed_config.toml")
+  (literal "/private/etc/codex/requirements.toml")
+  (literal "/private/etc/codex/config.toml")
+  (literal "/private/etc/codex/agents"))
 (allow file-write* (literal "/dev/null") (literal "/dev/tty"))
 (allow file-read* file-test-existence file-write* (subpath (param "WORK")) (subpath (param "AUTH")))
 ; macOS network status and DNS resolution. Do not allow arbitrary Unix sockets.

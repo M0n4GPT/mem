@@ -25,7 +25,16 @@ RULES = (
 )
 LABELS = {key: label for key, label, _ in RULES}
 LABELS.update(UNKNOWN="未识别的 CLI 错误", SIGNAL="进程被信号中止", NOLOGIN="登录状态检查失败")
-STAGES = {"LOGIN", "START", "THREAD", "TURN", "FAILED", "COMPLETE"}
+# Refine permission errors only when the CLI itself identifies the operation.
+DENIED = (
+    ("SYSTEMCFG", "读取 Codex 系统配置受阻", "/etc/codex/"),
+    ("AUTHFILE", "访问专用授权文件受阻", "auth.json"),
+    ("CONFIGREAD", "加载配置时权限不足", "loading config"),
+    ("HOMEDIR", "访问 Codex 目录受阻", "codex_home"),
+    ("LOGINREAD", "读取登录状态时权限不足", "checking login status"),
+)
+LABELS.update({key: label for key, label, _ in DENIED})
+STAGES = {"PRELOGIN", "LOGIN", "START", "THREAD", "TURN", "FAILED", "COMPLETE"}
 
 
 def render(code, phase, status, helper=False):
@@ -39,10 +48,10 @@ def from_report(text):
         return render(match[1], match[2], int(match[3]), bool(match[4]))
 
 
-def classify(result, *, login=False):
-    phase = "LOGIN" if login else "START"
+def classify(result, *, login=False, prelogin=False):
+    phase = "PRELOGIN" if prelogin else "LOGIN" if login else "START"
     messages = []
-    for line in (result.stdout or "").splitlines():
+    for line in (() if login or prelogin else (result.stdout or "").splitlines()):
         try:
             event = json.loads(line)
         except (ValueError, RecursionError):
@@ -64,10 +73,10 @@ def classify(result, *, login=False):
     helper = "cannot create codex helper binaries" in stderr
     # Ignore informational warnings when classifying the failure.
     messages.extend(line for line in stderr.splitlines() if not line.startswith("warning:"))
-    if login:
+    if login or prelogin:
         messages.append(result.stdout or "")
     detail = "\n".join(messages).lower()
-    code = "NOLOGIN" if login else "UNKNOWN"
+    code = "NOLOGIN" if login or prelogin else "UNKNOWN"
     if result.returncode < 0:
         code = "SIGNAL"
     else:
@@ -75,4 +84,6 @@ def classify(result, *, login=False):
             if re.search(pattern, detail):
                 code = key
                 break
+    if code == "PERMISSION":
+        code = next((key for key, _, hint in DENIED if hint in detail), code)
     return render(code, phase, result.returncode, helper)

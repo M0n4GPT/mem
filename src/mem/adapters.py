@@ -54,9 +54,13 @@ def capabilities(box, interactive=True, batch=True):
     return version[0]
 
 
+def login_status(box):
+    return box.execute([box.cli, "login", "status"], timeout=15,
+                       stdin=subprocess.DEVNULL, capture_output=True)
+
+
 def check_login(box):
-    result = box.execute([box.cli, "login", "status"], timeout=15,
-                         stdin=subprocess.DEVNULL, capture_output=True)
+    result = login_status(box)
     if result.returncode:
         print(diagnostics.classify(result, login=True), file=sys.stderr)
         raise ValueError("沙箱内登录状态检查失败，未请求模型")

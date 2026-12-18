@@ -78,6 +78,8 @@ def test_two_devices_real_codex(tmp_path):
         pytest.skip("set MEM_TEST_CODEX to run real standalone CLI with a loopback service")
     relay = t9.Relay(tmp_path, Path(os.environ["MEM_TEST_CODEX"]))
     relay.setup()
+    (relay.auth / "config.toml").write_text('cli_auth_credentials_store = "file"\n')
+    relay.prelogin()
     with HTTPServer(("127.0.0.1", 0), Responses) as server:
         server.prompts = []
 
@@ -125,6 +127,7 @@ def test_cancel_before_login(tmp_path, monkeypatch):
     report = tmp_path / "report"
     monkeypatch.setattr(t9.sys, "argv", ["t9.py", "--codex", "/bin/false", "--report", str(report)])
     monkeypatch.setattr(t9.Machine, "mem", lambda *args: None)
+    monkeypatch.setattr(t9.Relay, "prelogin", lambda self: None)
     monkeypatch.setattr(t9.Relay, "setup", lambda self: setattr(self, "auth", tmp_path))
     monkeypatch.setattr(t9.subprocess, "run", lambda *a, **kw: pytest.fail("unexpected login"))
     monkeypatch.setattr("builtins.input", lambda *_: "n")
