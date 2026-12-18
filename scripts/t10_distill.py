@@ -139,9 +139,9 @@ def validate(doc, rows):
     return accepted
 
 
-def request(box, rows):
+def structured(box, output_schema, prompt):
     spec = box.work / "schema.json"
-    spec.write_text(json.dumps(schema()), encoding="utf8")
+    spec.write_text(json.dumps(output_schema), encoding="utf8")
     args = [box.cli, "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
             "--sandbox", "read-only", "--json", "--output-schema", str(Path(box.reply).with_name("schema.json")),
             "-c", 'web_search="disabled"', "-c", 'history.persistence="none"',
@@ -150,7 +150,6 @@ def request(box, rows):
     for feature in ("apps", "plugins", "hooks", "memories", "shell_tool", "unified_exec", "multi_agent"):
         args.extend(["--disable", feature])
     args += ["-o", box.reply, "-"]
-    prompt = PROMPT + json.dumps(payload(rows), ensure_ascii=False)
     proc = box.execute(args, input=prompt, capture_output=True, timeout=300)
     if proc.returncode:
         raise Stop(diagnostics.classify(proc))
@@ -158,10 +157,15 @@ def request(box, rows):
         event = json.loads(line)
         if event.get("item", {}).get("type") in ("command_execution", "mcp_tool_call", "web_search", "file_change", "collab_tool_call"):
             raise Stop("TOOL")
-    return validate(json.loads(vault.load_text(box.work / "reply.md")), rows)
+    return json.loads(vault.load_text(box.work / "reply.md"))
 
 
-def extract(rows):
+def request(box, rows):
+    prompt = PROMPT + json.dumps(payload(rows), ensure_ascii=False)
+    return validate(structured(box, schema(), prompt), rows)
+
+
+def extract(rows, operation=request, protected=()):
     exe = adapters.executable("codex")
     if exe != (Path.home() / "MemPersonal/bin/codex").resolve():
         raise Stop("SETUP")
@@ -171,7 +175,8 @@ def extract(rows):
     if config.read(auth / "config.toml") != {"cli_auth_credentials_store": "file"}:
         raise Stop("AUTH_CONFIG · 专用配置已变更，请核实")
     with isolation.isolated(exe) as box:
-        box.check([("CREDENTIAL", history.home() / "history.sqlite3")])
+        box.check([("CREDENTIAL", path) for path in
+                   (history.home() / "history.sqlite3", *protected)])
         adapters.capabilities(box, interactive=False)
         status = adapters.login_status(box)
         if status.returncode == 1 and any(line.strip().lower() == "not logged in"
@@ -193,7 +198,7 @@ def extract(rows):
             raise Stop(diagnostics.classify(status, login=True))
         if "chatgpt" not in (status.stdout + status.stderr).lower():
             raise Stop("AUTH_TYPE · 需要专用 ChatGPT 登录")
-        return request(box, rows)
+        return operation(box, rows)
 
 
 def private_dir(folder):

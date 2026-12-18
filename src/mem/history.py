@@ -45,9 +45,9 @@ def home():
     return Path.home() / "Library" / "Application Support" / "MemLocal"
 
 
-def records(stream):
+def records(stream, *, decoder=None):
     """Incremental UTF-8 JSON top-level array, bounded per record."""
-    decoder = json.JSONDecoder()
+    decoder = decoder or json.JSONDecoder()
     with io.TextIOWrapper(stream, encoding="utf-8-sig") as f:
         buf = ""
         def token():
