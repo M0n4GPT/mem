@@ -4,6 +4,8 @@
 
 ## 从这里开始
 
+已有完整快照时，直接使用 [Mem.command](docs/daily.md) 批量导入可见对话并按关键词查阅。无需模型分类。
+
 - [T10 个人部署与 ChatGPT ZIP 指南](docs/t10.md) 包含四个独立入口。首次只运行 `Mem-T10-Index.command`，选择官方导出 ZIP，本地建立过滤后的明文索引。无需安装 mem 或登录。用 `Mem-T10-Search.command` 搜索。只看文件清单可用 `Mem-T10-Inspect.command`。确认安装时再用 `Mem-T10-Setup.command`。个人安装和发布脚本专用于 M0n4GPT。
 - 已建立索引后，使用 [T10.2 只读分析](docs/t10-analysis.md) 查看冲突原因及长消息中的线索。汇总与私密原文预览分开运行。另可使用 [无模型历史检索](docs/t10-explore.md)，按不同日期查看高频检索词。
 - 已完成 Setup 后可用 [T10.3 个人记忆草稿](docs/t10-distill.md)。预览后把选中的短句发给 Codex 提炼，审核稿只保存在本机。

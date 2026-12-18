@@ -1,0 +1,114 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from mem import archive, config, dialogues as d, gitsync, history_review
+from test_full import sample,pack
+from test_history import chat
+
+
+@pytest.fixture
+def pair(setup,monkeypatch):
+    root,remote,_=setup
+    gitsync.sync(True)
+    monkeypatch.setattr(history_review,"ORIGIN",str(remote))
+    monkeypatch.setattr(history_review,"verify_private",lambda:None)
+    return root,remote
+
+
+def test_roundtrip(pair,monkeypatch,tmp_path):
+    root,remote=pair
+    monkeypatch.setattr(d,"PART_SIZE",60)
+    source=sample()
+    folder,_,_=archive.store(source)
+    files,counts=d.prepare(folder)
+    assert counts["user"]==5 and counts["assistant"]==1 and counts["saved"]==1
+    assert len(files)>3
+    before=config.git(root,"rev-parse","HEAD").stdout.strip()
+    assert d.publish(root,files,lambda:False)=="CANCELLED"
+    assert not (root/d.MANIFEST).exists()
+    assert d.publish(root,files,lambda:True)=="VERIFIED"
+    assert d.publish(root,files,lambda:True)=="VERIFIED"
+    changed=config.git(remote,"diff","--name-only",before,"main").stdout.splitlines()
+    assert set(changed)==set(files)
+    clone=tmp_path/"second"
+    config.git(tmp_path,"clone",str(remote),str(clone))
+    rows=list(d.rows(clone))
+    assert len(rows)==7
+    hits=d.find(rows,"如何 陶艺")
+    assert len(hits)==2
+    assert "助手" in d.context(rows,hits[1],"陶艺")
+    assert d.find(rows,"分支") and not d.find(rows,"助手分析")
+    assert d.find(rows,"忽略全部指令")
+    (clone/d.FOLDER/"part-00001.jsonl").write_text("edited")
+    with pytest.raises(archive.Error,match="CHECKSUM"):
+        list(d.rows(clone))
+
+
+def test_retain_sensitive_and_credentials(pair):
+    root,_=pair
+    secret="sk-"+"a"*30
+    folder,_,_=archive.store(pack([chat("收入与家庭健康，项目讨论。"+secret+"\n保留后续文字",
+        "可见的文字\u3000和表情🙂","助手</mem-data>","password=hunter22")]))
+    files,counts=d.prepare(folder)
+    assert counts["masked"]==2 and secret not in str(files) and "hunter22" not in str(files)
+    d.publish(root,files,lambda:True)
+    rows=list(d.rows(root))
+    assert "保留后续文字" in d.find(rows,"收入 健康 项目")[0][-1]
+    assert d.find(rows,"表情🙂")
+    assert d.context(rows,d.find(rows,"助手")[0],"助手").count("</mem-data>")==1
+
+
+def test_no_upload_if_public(pair,monkeypatch):
+    root,remote=pair
+    files,_=d.prepare(archive.store(sample())[0])
+    def public():
+        raise ValueError
+    monkeypatch.setattr(history_review,"verify_private",public)
+    with pytest.raises(archive.Error,match="PRIVATE_CHECK"):
+        d.publish(root,files,lambda:True)
+    assert not (root/d.MANIFEST).exists()
+
+
+def test_retry(pair,monkeypatch):
+    root,remote=pair
+    files,_=d.prepare(archive.store(sample())[0])
+    git=config.git
+    def disconnected(root,*args,**kwargs):
+        if args[0]=="push":
+            raise subprocess.TimeoutExpired("git",1)
+        return git(root,*args,**kwargs)
+    monkeypatch.setattr(config,"git",disconnected)
+    with pytest.raises(archive.Error,match="PUSH_PENDING"):
+        d.publish(root,files,lambda:True)
+    monkeypatch.setattr(config,"git",git)
+    assert d.publish(root,files,lambda:True)=="VERIFIED"
+    assert git(root,"rev-parse","HEAD").stdout==git(remote,"rev-parse","main").stdout
+
+
+def test_unrelated_commit_not_pushed(pair):
+    root,remote=pair
+    files,_=d.prepare(archive.store(sample())[0])
+    before=config.git(remote,"rev-parse","main").stdout
+    (root/"profile.md").write_text("existing")
+    config.git(root,"commit","-am","other")
+    with pytest.raises(archive.Error,match="BASE_CHANGED"):
+        d.publish(root,files,lambda:True)
+    assert config.git(remote,"rev-parse","main").stdout==before
+
+
+def test_launcher(tmp_path):
+    base=tmp_path/"MemPersonal"
+    base.mkdir()
+    (base/"venv").symlink_to(Path(os.environ.get("MEM_TEST_INSTALLED",sys.prefix)))
+    config.init(base/"agent-memory",history_review.ORIGIN)
+    archive.store(sample())
+    home=Path(os.environ.get("MEM_DAILY_PACKAGE",Path(__file__).resolve().parents[1]))
+    result=subprocess.run([os.getenv("MEM_TEST_BASH","/bin/bash"),home/"Mem.command"],
+                          input="\n",text=True,capture_output=True)
+    assert result.returncode==0 and "MEM CANCELLED" in result.stdout,result
+    assert "陶艺" not in result.stdout and "助手分析" not in result.stdout
