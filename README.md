@@ -1,9 +1,10 @@
 # mem
 
-个人 Markdown 记忆工具，当前版本 0.2.0。支持 Codex 只读接力及聊天 App 的 Markdown 文件交换。T1–T7 已实现。Linux 上已验证真实 CLI 对接模拟接口，Mac 新适配器和真实模型联调待完成。交互会话需手工补录。T8 审核命令尚未实现。
+个人 Markdown 记忆工具，当前版本 0.3.0。支持 Codex 只读接力及聊天 App 的 Markdown 文件交换。T1–T8 已实现。Linux 上已验证真实 CLI 对接模拟接口，Mac 新适配器和真实模型联调待完成。交互会话需手工补录。长期记忆由用户在审核命令中预览确认。
 
 ## 从这里开始
 
+- 已有交接记录时用 `mem inbox` 查看，按 [T8 审核指南](docs/t8.md) 采纳或拒绝。确认一次即提交并推送至预览中的远端。
 - 聊天 App 可以直接上传 [合成样例](docs/app-demo.md)，询问上次进度和下一步。导出、回收和安全说明见 [T7 使用指南](docs/t7.md)。
 - 在 Mac 上解压后，双击 Mem-T7.command 可用合成项目验证本机隔离和接力。需要 Git 与 uv，无需登录 GitHub 或模型。独立的旧版 T0 脚本见下文。
 
@@ -49,6 +50,10 @@ bash scripts/create-private-repos.sh
 
 | 命令 | 使用场景 |
 | --- | --- |
+| `mem inbox [--project ID]` | 按时间倒序列出待审核记录，含过期与 proposed 状态。 |
+| `mem show <ID>` | 查看待审核或已归档记录，可用唯一短 ID。 |
+| `mem promote <ID> --to projects/<项目ID>.md` | 预览追加内容和来源，确认后采纳并归档。也可选择全局 profile.md。 |
+| `mem reject <ID>` | 预览后拒绝并归档，保留原文。 |
 | `mem doctor` | 检查本机绑定、忽略规则、同步状态、隔离与 CLI 参数。 |
 | `mem run codex --batch -` | 从标准输入读取任务，启动只读接力，严格校验后自动保存项目交接。 |
 | `mem run codex --allow-argv` | 交互首条提示包含上下文，可能出现在参数及历史中。退出后手工补录。 |
@@ -62,7 +67,7 @@ bash scripts/create-private-repos.sh
 | `mem sync` | 拉取更新并补推本地记录。遇到冲突请在 vault 内用 git status 核对，不强推。 |
 | `mem context [--budget 4000]` | 预览本机最新可用上下文。--profile 仅偏好，--clean 输出为空。 |
 
-自动同步只处理宿主已校验的新 inbox 文件。人工改动正式文件后需要人工审阅、提交与推送。断网时请留意“已保存到本地”提示，尚未证明另一台设备已收到。校验失败的交接保存在项目的 .mem/rejected/，可能含原始敏感内容。正则只能发现部分凭据。Git 忽略规则不能代替权限隔离。
+自动同步只处理宿主已校验的新 inbox 文件。审核命令会在确认后提交并推送，使用 --local 可只提交到本地。手工编辑正式文件仍需人工审阅、提交与推送。断网时请留意“已保存到本地”提示，尚未证明另一台设备已收到。校验失败的交接保存在项目的 .mem/rejected/，可能含原始敏感内容。正则只能发现部分凭据。Git 忽略规则不能代替权限隔离。
 
 [技术方案](SPEC.md) · [验证记录](docs/injection.md) · [决策与待办](DECISIONS.md)
 

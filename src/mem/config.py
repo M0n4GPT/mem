@@ -7,11 +7,13 @@ import tomllib
 from pathlib import Path
 
 
-def git(root, *args, check=True):
+def git(root, *args, check=True, index=None, stdin=None):
     env = {k: v for k, v in os.environ.items() if k not in
            {"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
             "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"}}
-    p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
+    p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, input=stdin,
                        timeout=45, env=dict(env, GIT_TERMINAL_PROMPT="0", LC_ALL="C"))
     if check and p.returncode:
         raise ValueError(f"Git {args[0]} 失败，请检查仓库和 Git 配置")
@@ -44,7 +46,8 @@ def read(path):
 
 def vault():
     root = Path(read(config_file())["vault"])
-    if not root.is_absolute() or root.resolve() != root or not (root / ".git").is_dir():
+    if (not root.is_absolute() or root.resolve() != root or not (root / ".git").is_dir()
+            or (root / ".git").is_symlink()):
         raise ValueError("vault 路径无效")
     return root
 

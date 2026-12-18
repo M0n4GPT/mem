@@ -15,6 +15,17 @@ FIELDS = {"type", "project", "author", "created", "expires", "status"}
 AUTO = {"digest", "branch", "git_head"}
 HEADINGS = ["Completed", "Pending", "Decisions (with reasons)", "Next step"]
 FACTS = "## Facts (auto)"
+PROMOTED = "archive/promoted"
+REJECTED = "archive/rejected"
+
+
+def record_directory(root, folder):
+    path = root
+    for part in folder.split("/"):
+        path = path / part
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            raise ValueError("审核路径必须为普通目录")
+    return path
 
 
 def load_text(path):

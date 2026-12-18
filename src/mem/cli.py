@@ -105,3 +105,37 @@ def import_file(path: Path, author: str = typer.Option(..., "--author")):
     """导入已审阅的 App 回复，校验后入 inbox 并尝试同步。"""
     from .exchange import import_file as receive
     typer.echo(invoke(receive, path, author))
+
+
+@app.command()
+def inbox(project: str | None = None):
+    """列出本地待审核记录，包括过期和 proposed 记录。"""
+    from .review import inbox as listing
+    typer.echo(invoke(listing, project))
+
+
+@app.command()
+def show(record_id: str):
+    """显示交接原文及状态。可用完整 ID 或唯一短 ID，也可查归档。"""
+    from .review import show as display
+    typer.echo(invoke(display, record_id))
+
+
+def confirm_review(preview, action):
+    typer.echo(preview)
+    return typer.confirm(f"确认{action}？", default=False)
+
+
+@app.command()
+def promote(record_id: str, to: str = typer.Option(..., "--to"),
+            local: bool = typer.Option(False, "--local", help="只做本地审核提交")):
+    """确认后追加到 profile.md 或所属 projects/<ID>.md，并归档原文。"""
+    from .review import decide
+    typer.echo(invoke(decide, record_id, to, local, confirm_review))
+
+
+@app.command()
+def reject(record_id: str, local: bool = typer.Option(False, "--local", help="只做本地审核提交")):
+    """确认后拒绝交接，归档原文并保留正式记忆。"""
+    from .review import decide
+    typer.echo(invoke(decide, record_id, None, local, confirm_review))

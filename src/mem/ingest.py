@@ -50,6 +50,15 @@ def _ingest(author, now=None):
         stem = post["created"].strftime("%Y%m%dT%H%M%SZ")
         name = f"inbox/{stem}-{author}-{digest[:16]}.md"
         dest = root / name
+        for folder in (vault.PROMOTED, vault.REJECTED):
+            archived = vault.record_directory(root, folder) / dest.name
+            if archived.exists() or archived.is_symlink():
+                saved = vault.parse(vault.load_text(archived), stored=True,
+                                    project=binding, author=author)
+                if saved["digest"] != digest or vault.load_text(src) != raw:
+                    raise ValueError("已归档交接冲突，保留本地文件")
+                src.unlink()
+                return "交接已归档，未重复入库"
         if dest.exists() or dest.is_symlink():
             saved = vault.load_text(dest)
             gitsync.verify(root, name, saved)
