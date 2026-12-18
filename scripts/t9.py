@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from mem import exchange, vault
+from mem import diagnostics, exchange, vault
 from mem.isolation import ERRORS
 
 PROJECT = "relay"
@@ -60,13 +60,16 @@ class Machine:
 
     def __post_init__(self):
         self.home.mkdir(mode=0o700)
+        # Codex refuses to create helper binaries inside its own TMPDIR.
+        scratch = self.home / "tmp"
+        scratch.mkdir(mode=0o700)
         self.project = self.home / "project"
         self.repo = self.home / "vault"
         self.env = dict(HOME=str(self.home), PATH="/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
                         GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0",
                         GIT_AUTHOR_NAME="T9", GIT_AUTHOR_EMAIL="demo@localhost",
                         GIT_COMMITTER_NAME="T9", GIT_COMMITTER_EMAIL="demo@localhost",
-                        LANG="en_US.UTF-8", PYTHONUTF8="1", TMPDIR=str(self.home))
+                        LANG="en_US.UTF-8", PYTHONUTF8="1", TMPDIR=str(scratch))
 
     def git(self, cwd, *args):
         p = subprocess.run(["git", *args], env=self.env, cwd=cwd, text=True,
@@ -82,6 +85,9 @@ class Machine:
                      "交接标识", "交接结束标记", "交接正文格式", "疑似凭据", "超时", "401",
                      "403", "429", "网络连接失败", "Codex 退出码", "预算太小", "同步失败")
             reason = next((s for s in hints if s in p.stderr), "请检查安装、登录和网络")
+            diagnostic = diagnostics.from_report(p.stderr)
+            if diagnostic:
+                reason = diagnostic
             isolation = re.search(r"ISO-([A-Z]+) [^\n）]+", p.stderr)
             if isolation and isolation[1] in ERRORS:
                 details = re.findall(
@@ -268,7 +274,11 @@ def main():
             f.write(line + "\n")
 
     try:
-        with tempfile.TemporaryDirectory(prefix="t9-") as tmp:
+        # Avoid macOS's long shared temporary path for the per-run Codex home.
+        parent = Path.home() / "Library/Caches" if sys.platform == "darwin" else None
+        if parent is not None and (not parent.is_dir() or parent.is_symlink()):
+            parent = None
+        with tempfile.TemporaryDirectory(prefix="mem-t9-", dir=parent) as tmp:
             relay = Relay(Path(tmp).resolve(), args.codex, args.client)
             relay.setup()
             (relay.auth / "config.toml").write_text('cli_auth_credentials_store = "file"\n')
@@ -278,10 +288,14 @@ def main():
                   "只在许可设备运行，最多发起两次真实批处理，可能消耗额度。", flush=True)
             if input("同意继续？[y/N] ").strip().lower() not in ("y", "yes"):
                 raise KeyboardInterrupt
+            print("请勿转发登录地址或验证码。排障只需发送 mem-result 摘要。", flush=True)
             # Login is interactive and has its own temporary HOME. No tokens enter the report.
             login = subprocess.run([relay.exe, "login"], cwd=relay.a.home,
                                    env=dict(relay.a.env, CODEX_HOME=str(relay.auth)), timeout=300)
             require(not login.returncode, "本机临时登录失败")
+            report("T9 · 本机临时登录完成，正在隔离环境内检查授权可见性")
+            relay.a.mem("doctor", "--login")
+            report("T9 · 隔离环境下的 Codex 已识别登录状态，尚未验证模型服务")
             output = args.report.with_name(args.report.name + "-app.md")
             exercise(relay, output, report)
             report("T9 · Codex 双会话与手工 App 文件链路通过。工具未验证回复者身份。")

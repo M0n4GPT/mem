@@ -50,7 +50,7 @@ def run(agent, project=None, profile=False, clean=False, budget=4000,
         return 0
 
 
-def doctor():
+def doctor(login=False):
     errors = []
 
     def check(label, fn):
@@ -81,7 +81,11 @@ def doctor():
 
     def codex():
         with isolation.isolated(adapters.executable("codex")) as box:
-            return adapters.capabilities(box) + "，隔离探针及参数通过，未验证登录或模型"
+            version = adapters.capabilities(box)
+            if login:
+                adapters.check_login(box)
+                return version + "，隔离环境能识别登录状态，未请求模型"
+            return version + "，隔离探针及参数通过，未验证登录或模型"
 
     check("项目", project)
     check("同步", state)

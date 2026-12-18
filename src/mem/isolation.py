@@ -29,6 +29,10 @@ MAC_PROFILE = """
   (global-name "com.apple.trustd")
   (global-name "com.apple.system.logger")
   (global-name "com.apple.SystemConfiguration.configd")
+  (global-name "com.apple.SystemConfiguration.DNSConfiguration")
+  (global-name "com.apple.networkd")
+  (global-name "com.apple.ocspd")
+  (global-name "com.apple.TrustEvaluationAgent")
   (global-name "com.apple.trustd.agent")
   (global-name "com.apple.dnssd.service")
   (global-name "com.apple.system.opendirectoryd.libinfo"))
@@ -54,6 +58,9 @@ MAC_PROFILE = """
   (literal "/private/etc/resolv.conf") (subpath "/private/var/db/timezone"))
 (allow file-write* (literal "/dev/null") (literal "/dev/tty"))
 (allow file-read* file-test-existence file-write* (subpath (param "WORK")) (subpath (param "AUTH")))
+; macOS network status and DNS resolution. Do not allow arbitrary Unix sockets.
+(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))
+(allow network-outbound (literal "/private/var/run/mDNSResponder"))
 (allow network-outbound (remote ip "*:*"))
 """
 
@@ -158,6 +165,7 @@ class Sandbox:
     def __init__(self, exe, work, auth):
         self.prefix, self.cli, home, codex = command(exe, work, auth)
         self.work = work
+        self.json_events = False
         self.auth = auth
         self.reply = str(home / "reply.md")
         self.env = dict(HOME=str(home), TMPDIR=str(home), CODEX_HOME=str(codex),

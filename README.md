@@ -1,6 +1,6 @@
 # mem
 
-个人 Markdown 记忆工具，当前版本 0.4.2。支持 Codex 只读接力及聊天 App 的 Markdown 文件交换。T1–T8 已实现，T9 双端自动化验收已通过。Linux 上已验证真实 CLI 对接模拟接口，macOS 26.5（arm64）已通过 0.4.2 离线隔离自检，Mac 上的完整真实模型联调待完成。交互会话需手工补录。长期记忆由用户在审核命令中预览确认。
+个人 Markdown 记忆工具，当前版本 0.4.3。支持 Codex 只读接力及聊天 App 的 Markdown 文件交换。T1–T8 已实现，T9 双端自动化验收已通过。Linux 上已验证真实 CLI 对接模拟接口，macOS 26.5（arm64）上 0.4.2 已通过隔离检查、CLI 参数验证和临时登录，首次批处理退出码为 1。0.4.3 增加隔离环境内的登录检查和脱敏诊断，待 Mac 实测。交互会话需手工补录。长期记忆由用户在审核命令中预览确认。
 
 ## 从这里开始
 
@@ -55,7 +55,7 @@ bash scripts/create-private-repos.sh
 | `mem show <ID>` | 查看待审核或已归档记录，可用唯一短 ID。 |
 | `mem promote <ID> --to projects/<项目ID>.md` | 预览追加内容和来源，确认后采纳并归档。也可选择全局 profile.md。 |
 | `mem reject <ID>` | 预览后拒绝并归档，保留原文。 |
-| `mem doctor` | 检查本机绑定、忽略规则、同步状态、隔离与 CLI 参数。 |
+| `mem doctor [--login]` | 检查本机绑定、忽略规则、同步状态、隔离与 CLI 参数。加 `--login` 在沙箱内检查专用登录状态，不调用模型。 |
 | `mem run codex --batch -` | 从标准输入读取任务，启动只读接力，严格校验后自动保存项目交接。 |
 | `mem run codex --allow-argv` | 交互首条提示包含上下文，可能出现在参数及历史中。退出后手工补录。 |
 | `mem export --output <文件>` | 导出选定上下文与 App 返回格式，先审阅再上传。 |

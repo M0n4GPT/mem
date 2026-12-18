@@ -78,10 +78,10 @@ def run(agent: str, project: str | None = None, profile: bool = False,
 
 
 @app.command()
-def doctor():
+def doctor(login: bool = typer.Option(False, "--login", help="在沙箱内运行 codex login status")):
     """本地检查项目、同步状态、隔离与 CLI 参数，不请求模型。"""
     from .runner import doctor as check
-    raise typer.Exit(invoke(check))
+    raise typer.Exit(invoke(check, login))
 
 
 @app.command("export")

@@ -18,6 +18,12 @@ class Responses(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         prompt = json.dumps(data["input"], ensure_ascii=False)
         self.server.prompts.append(prompt)
+        if getattr(self.server, "reject", False):
+            self.send_response(403)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"error":{"message":"forbidden private-test-detail"}}')
+            return
         reply = self.server.respond(prompt) if hasattr(self.server, "respond") else REPLY
         item = dict(id="msg_1", type="message", role="assistant",
                     content=[dict(type="output_text", text=reply)])
@@ -59,6 +65,11 @@ wire_api="responses"
                 assert task in server.prompts[-1]
             assert "test-785" not in server.prompts[0]
             assert "test-785" in server.prompts[-1] and "Facts (auto)" in server.prompts[-1]
+            server.reject = True
+            r = batch(CliRunner(), "denied")
+            assert r.exit_code and "CX-FORBIDDEN" in r.output, r.output
+            assert "private-test-detail" not in r.output
+            assert len(list((setup[0] / "inbox").glob("*.md"))) == 2
         finally:
             server.shutdown()
             thread.join()

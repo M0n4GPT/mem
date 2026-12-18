@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 
-from . import config, exchange, isolation, vault
+from . import config, diagnostics, exchange, isolation, vault
 from .scan import scan
 
 
@@ -41,6 +41,7 @@ def capabilities(box, interactive=True, batch=True):
         raise ValueError("无法确认 Codex 版本")
     if batch:
         info = inspect("exec", "--help")
+        box.json_events = "--json" in info
         for flag in ("--ephemeral", "--skip-git-repo-check", "--output-last-message",
                      "--sandbox", "stdin"):
             if flag not in info:
@@ -51,6 +52,14 @@ def capabilities(box, interactive=True, batch=True):
             if flag not in info:
                 raise ValueError("Codex 交互模式缺少 " + flag)
     return version[0]
+
+
+def check_login(box):
+    result = box.execute([box.cli, "login", "status"], timeout=15,
+                         stdin=subprocess.DEVNULL, capture_output=True)
+    if result.returncode:
+        print(diagnostics.classify(result, login=True), file=sys.stderr)
+        raise ValueError("沙箱内登录状态检查失败，未请求模型")
 
 
 def launch(box, history, binding, batch):
@@ -68,18 +77,13 @@ def launch(box, history, binding, batch):
         prompt += "\n\n本次任务结束时请生成交接。\n" + exchange.contract(binding)
     args = [box.cli, "exec", "--ephemeral", "--skip-git-repo-check",
             "-s", "read-only", "-o", box.reply, "-"]
-    result = box.execute(args, input=prompt, stdout=subprocess.DEVNULL,
+    # JSON events locate failures without trusting model text as an error or a handoff.
+    if box.json_events:
+        args.insert(-1, "--json")
+    result = box.execute(args, input=prompt, stdout=subprocess.PIPE if box.json_events else subprocess.DEVNULL,
                          stderr=subprocess.PIPE, timeout=300)
     if result.returncode:
-        # Never echo CLI stderr. It can include the prompt, paths and account metadata.
-        diagnostics = (("401 unauthorized", "401 授权失败"),
-                       ("403 forbidden", "403 访问被拒"),
-                       ("429 too many requests", "429 请求受限"),
-                       ("error sending request", "网络连接失败"))
-        for pattern, message in diagnostics:
-            if pattern in result.stderr.lower():
-                print(message, file=sys.stderr)
-                break
+        print(diagnostics.classify(result), file=sys.stderr)
     reply = box.work / "reply.md"
     if result.returncode or (not reply.exists() and not reply.is_symlink()):
         return result.returncode, None
