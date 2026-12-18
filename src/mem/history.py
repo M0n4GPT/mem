@@ -158,7 +158,7 @@ def preference(text):
     return None
 
 
-def snapshot(db, today):
+def snapshot(db, today, *, explain=None):
     active = []
     stats = Counter()
     for key in VALUES:
@@ -176,6 +176,10 @@ def snapshot(db, today):
         val = rows[0][1]
         cutoff = max((d for d,v,_,_ in rows if v != val), default="")
         if not val or cutoff == latest or (cutoff and not any(s for d,v,s,_ in rows if d > cutoff)):
+            # Optional read-only breakdown, with deterministic same-day precedence.
+            if explain is not None:
+                reason = "same_day" if cutoff == latest else "withdrawn" if not val else "weak_switch"
+                explain[key] = reason
             stats["conflicts"] += 1
             continue
         support = [(d,s,c) for d,v,s,c in rows if v == val and d > cutoff and
