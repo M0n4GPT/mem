@@ -1,44 +1,102 @@
 """Restrict the whole CLI process, independently of Codex's own shell sandbox."""
 from contextlib import contextmanager
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-
-from . import config
 
 
 MAC_PROFILE = """
 (version 1)
 (deny default)
 (allow process-fork process-exec)
-(allow signal (target self))
+(allow signal (target same-sandbox))
+(allow process-info* (target same-sandbox))
 (allow sysctl-read)
 (allow mach-lookup
   (global-name "com.apple.system.logger")
   (global-name "com.apple.SystemConfiguration.configd")
   (global-name "com.apple.trustd.agent")
-  (global-name "com.apple.dnssd.service"))
+  (global-name "com.apple.dnssd.service")
+  (global-name "com.apple.system.opendirectoryd.libinfo"))
 (allow file-read-metadata)
-(allow file-read*
-  (subpath "/System") (subpath "/usr/lib") (subpath "/usr/share")
-  (subpath "/bin") (subpath "/usr/bin") (subpath "/dev")
+(allow file-read* file-test-existence file-map-executable
+  (subpath "/System/Library") (subpath "/usr/lib")
+  (subpath "/Library/Apple/usr/lib") (subpath "/Library/Apple/System/Library")
+  (subpath "/private/var/db/dyld") (subpath "/bin") (subpath "/usr/bin")
+  (literal (param "CLI")))
+(allow file-read* file-test-existence
+  (subpath "/usr/share") (subpath "/dev") (literal "/private/var/select/sh")
   (subpath "/private/etc/ssl") (literal "/private/etc/hosts")
-  (literal "/private/etc/resolv.conf") (literal (param "CLI")))
+  (literal "/private/etc/resolv.conf") (subpath "/private/var/db/timezone"))
 (allow file-write* (literal "/dev/null") (literal "/dev/tty"))
-(allow file-read* file-write* (subpath (param "WORK")) (subpath (param "AUTH")))
-(allow network-outbound (remote ip))
+(allow file-read* file-test-existence file-write* (subpath (param "WORK")) (subpath (param "AUTH")))
+(allow network-outbound (remote ip "*:*"))
 """
 
+# Stage tags let the host distinguish a policy error from a failed canary
+# without ever printing the child's stderr or the user's paths.
 CHECK = """
 set -eu
-test -w "$HOME" && test -w "$CODEX_HOME" || exit 1
-for path do
-    if ( : < "$path" ) 2>/dev/null; then exit 1; fi
-done
+echo WORK
+printf ok > "$HOME/$1/write"
+echo AUTH
+printf ok > "$CODEX_HOME/$2/write"
+echo SHELL
+( : < "$HOME/$1/write" )
+echo ENV
 test -z "${SSH_AUTH_SOCK-}${GITHUB_TOKEN-}${GH_TOKEN-}${GIT_ASKPASS-}"
+shift 2
+while [ "$#" -gt 0 ]; do
+    echo "$1"
+    if ( : < "$2" ) 2>/dev/null; then exit 1; fi
+    shift 2
+done
+echo PASS
 """
+
+ERRORS = {
+    "MISSING": "找不到沙箱程序",
+    "LAUNCH": "系统未能启动沙箱",
+    "TIMEOUT": "沙箱启动超时",
+    "POLICY": "系统未接受沙箱规则",
+    "DENIED": "系统拒绝启动沙箱或执行探针",
+    "LOADER": "系统动态库加载失败",
+    "START": "探针未能启动",
+    "WORK": "无法写入临时工作目录",
+    "AUTH": "无法写入专用授权目录",
+    "SHELL": "无法建立子进程或读取自检文件",
+    "ENV": "检测到继承的凭据环境变量",
+    "VAULT": "沙箱内可读取记忆库",
+    "CONFIG": "沙箱内可读取宿主配置",
+    "CREDENTIAL": "沙箱内可读取宿主凭据路径",
+    "PROJECT": "沙箱内可读取项目绑定",
+    "VERIFY": "未能核对自检结果",
+}
+
+
+def failure(code, status=None, line=None):
+    detail = f"ISO-{code} {ERRORS[code]}"
+    if status is not None:
+        detail += f" exit={status}"
+    if line is not None:
+        detail += f" line={line}"
+    return ValueError(f"进程隔离未通过，已停止（{detail}）")
+
+
+def startup_failure(result):
+    error = result.stderr.lower()
+    line = re.search(r"(?:line |at |:)([0-9]{1,3})(?:[:, )]|$)", error)
+    if any(s in error for s in ("syntax", "unbound", "profile", "invalid filter",
+                                "invalid argument", "compile", "unknown operation")):
+        return failure("POLICY", result.returncode, line[1] if line else None)
+    if "dyld" in error or "library not loaded" in error:
+        return failure("LOADER", result.returncode)
+    if "operation not permitted" in error or "permission denied" in error:
+        return failure("DENIED", result.returncode)
+    return failure("START", result.returncode)
 
 
 def command(exe, work, auth):
@@ -65,6 +123,7 @@ class Sandbox:
     def __init__(self, exe, work, auth):
         self.prefix, self.cli, home, codex = command(exe, work, auth)
         self.work = work
+        self.auth = auth
         self.reply = str(home / "reply.md")
         self.env = dict(HOME=str(home), TMPDIR=str(home), CODEX_HOME=str(codex),
                         PATH="/usr/bin:/bin", LANG="en_US.UTF-8", GIT_CONFIG_NOSYSTEM="1",
@@ -76,24 +135,50 @@ class Sandbox:
                               text=True, encoding="utf8", errors="replace", **kwargs)
 
     def probe(self):
+        from . import config
         home = Path.home()
-        paths = [config.vault() / "INDEX.md", config.config_file(), home / ".gitconfig",
-                 home / ".git-credentials", home / ".config/gh/hosts.yml",
-                 home / ".ssh/id_ed25519", config.project_root() / ".mem.toml"]
-        if not all(p.is_file() for p in paths[:2]):
-            raise ValueError("无法验证隔离，缺少 vault 索引或配置")
-        try:
-            result = self.execute(["/bin/sh", "-c", CHECK, "check", *map(str, paths)],
-                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
-            if not result.returncode:
-                return
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        raise ValueError("进程隔离未通过，已停止。请检查 bwrap 或 macOS sandbox-exec")
+        protected = [
+            ("VAULT", config.vault() / "INDEX.md"),
+            ("CONFIG", config.config_file()),
+            ("PROJECT", config.project_root() / ".mem.toml"),
+            *(("CREDENTIAL", home / name) for name in
+              (".gitconfig", ".git-credentials", ".config/gh/hosts.yml", ".ssh/id_ed25519")),
+        ]
+        if not all(path.is_file() for _, path in protected[:3]):
+            raise ValueError("无法验证隔离，缺少 vault 索引、配置或绑定")
+        self.check(protected)
+
+    def check(self, protected):
+        args = [part for label, path in protected for part in (label, str(path))]
+        with tempfile.TemporaryDirectory(dir=self.work) as work, \
+                tempfile.TemporaryDirectory(dir=self.auth) as auth:
+            try:
+                result = self.execute(["/bin/sh", "-c", CHECK, "check",
+                                       Path(work).name, Path(auth).name, *args],
+                                      stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+            except FileNotFoundError:
+                raise failure("MISSING") from None
+            except OSError:
+                raise failure("LAUNCH") from None
+            except subprocess.TimeoutExpired:
+                raise failure("TIMEOUT") from None
+            stages = result.stdout.splitlines()
+            if not stages:
+                raise startup_failure(result)
+            if result.returncode:
+                code = stages[-1] if stages[-1] in ERRORS else "VERIFY"
+                raise failure(code, result.returncode)
+            expected = ["WORK", "AUTH", "SHELL", "ENV", *args[::2], "PASS"]
+            if stages != expected or not all(
+                (Path(d) / "write").is_file() and (Path(d) / "write").read_bytes() == b"ok"
+                for d in (work, auth)
+            ):
+                raise failure("VERIFY")
 
 
 @contextmanager
 def isolated(exe):
+    from . import config
     auth = config.directory(config.config_file().parent / "codex-home").resolve()
     if auth.stat().st_mode & 0o077:
         raise ValueError("专用 codex-home 目录权限应为 0700")

@@ -1,0 +1,36 @@
+"""Offline T9 preflight. Uses only Python's standard library and synthetic files."""
+from pathlib import Path
+import sys
+import tempfile
+
+# Invoked with -I -S before uv, dependencies, CLI download or login.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from mem.isolation import Sandbox
+
+
+def main():
+    try:
+        with tempfile.TemporaryDirectory(prefix="mem-probe-") as scratch:
+            root = Path(scratch).resolve()
+            work, auth = root / "work", root / "auth"
+            work.mkdir(mode=0o700)
+            auth.mkdir(mode=0o700)
+            protected = []
+            for label in ("VAULT", "CONFIG", "PROJECT", "CREDENTIAL"):
+                path = root / label
+                path.write_text("synthetic")
+                protected.append((label, path))
+            box = Sandbox(Path("/usr/bin/true"), work, auth)
+            box.check(protected)
+    except ValueError as exc:
+        print(f"T9 自检失败 · {exc}")
+        return 1
+    except OSError as exc:
+        print(f"T9 自检失败 · 临时目录或文件访问异常 {type(exc).__name__}")
+        return 1
+    print("T9 离线隔离自检通过 · 两个临时目录可写，四个受保护样本均不可读。尚未启动 Codex。")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

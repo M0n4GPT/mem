@@ -26,7 +26,7 @@ if [ "${1:-}" = --relay ]; then relay=yes; fi
 codex_only=no
 case "${0##*/}" in Mem-Codex*) codex_only=yes ;; esac
 if [ "${1:-}" = --codex-only ]; then codex_only=yes; fi
-if [ "${1:-}" = --t7 ] || [ "${1:-}" = --t9 ]; then
+if [ "${1:-}" = --t7 ] || [ "${1:-}" = --t9 ] || [ "${1:-}" = --t9-check ]; then
     codex_only=yes
 elif [ "$interactive_only" = yes ]; then
     codex_only=yes
@@ -152,7 +152,37 @@ detect_cli() {
 
 arch=$(uname -m)
 mkdir "$tmp/bin"
-if [ "${1:-}" = --t9 ]; then
+run_preflight() {
+    local py=$1
+    if ! TMPDIR="$tmp" "$py" -I -S "$folder/t9_probe.py" > "$tmp/probe.log" 2>&1; then
+        if grep -q '^T9 自检失败' "$tmp/probe.log"; then
+            grep '^T9 自检失败' "$tmp/probe.log" | tee -a "$report"
+        else
+            note "T9 自检失败 · ISO-PYTHON，请使用完整解压包并核对 Python 3。"
+        fi
+        return 1
+    fi
+    if ! grep -q '^T9 离线隔离自检通过' "$tmp/probe.log"; then
+        note "T9 自检失败 · ISO-VERIFY，自检未返回通过标记。"
+        return 1
+    fi
+    grep '^T9 离线隔离自检通过' "$tmp/probe.log" | tee -a "$report"
+}
+
+if [ "${1:-}" = --t9 ] || [ "${1:-}" = --t9-check ]; then
+    note "Mem T9 v0.4.1 / ${arch} · 先进行本机隔离自检。"
+    preflight=no
+    if command -v python3 >/dev/null && python3 -I -S -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+        run_preflight "$(type -P python3)" || exit 1
+        preflight=yes
+    fi
+    if [ "${1:-}" = --t9-check ]; then
+        if [ "$preflight" != yes ]; then
+            note "仅自检模式需要本机 Python 3.9 或更高版本，未下载任何程序。"
+            exit 2
+        fi
+        exit 0
+    fi
     note "T9 仅使用合成数据和本地 Git，最多两次真实 Codex 批处理。不会读写个人记忆库。"
     if ! git --version >/dev/null 2>&1; then
         note "需要可用的 Git。"
@@ -169,6 +199,9 @@ if [ "${1:-}" = --t9 ]; then
     if ! (cd "$tool_root" && "$uv_bin" sync --locked --no-dev); then
         note "T9 依赖准备失败，未启动模型。"
         exit 1
+    fi
+    if [ "$preflight" != yes ]; then
+        run_preflight "$tmp/venv/bin/python" || exit 1
     fi
     if ! detect_cli codex "/Applications/Codex.app/Contents/Resources/codex" "$HOME/Applications/Codex.app/Contents/Resources/codex"; then
         note "Codex 未就绪。"
