@@ -80,11 +80,14 @@ class Plan:
         self.wanted = set(wanted)
         self.texts = {}
         self.lengths = {}
+        self.user_routes = Counter()
 
     def add(self, entry):
         route = reason(entry)
         self.counts[route] += 1
         self.routes[entry.ref] = route
+        if entry.user_text:
+            self.user_routes[route] += 1
         if route != "preview":
             return
         self.lengths[entry.ref] = len(entry.text)
@@ -110,10 +113,25 @@ class Plan:
                 next_offset[piece.ref] = piece.end
         require(dict(next_offset) == self.lengths, "TEXT_GAP")
         require(len(self.routes) == counts["nodes"], "NODE_GAP")
+        require(sum(self.user_routes.values()) == counts["user"], "USER_GAP")
         require(sum(u.end-u.start for group in self.batches for u in group) == self.counts["chars"],
                 "TEXT_GAP")
         require(len({u.id for group in self.batches for u in group}) == self.counts["parts"],
                 "DUPLICATE_UNIT")
+
+
+def group_calls(batches, todo):
+    """Combine work on the wire only. Retain existing per-batch cache keys."""
+    groups = []
+    chars = 0
+    for n in todo:
+        size = sum(u.end-u.start for u in batches[n-1])
+        if not groups or len(groups[-1]) >= 3 or chars+size > 2*CHARS:
+            groups.append([])
+            chars = 0
+        groups[-1].append(n)
+        chars += size
+    return groups
 
 
 def schema():

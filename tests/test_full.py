@@ -289,3 +289,58 @@ def test_push_to_temp_bare_only(setup,monkeypatch):
     assert "没有新主题" in topic_review.publish(["陶艺"],lambda p:True)
     with pytest.raises(a.Error):
         topic_review.publish(["密码"],lambda p:True)
+
+
+def test_grouped_progress_and_local_exclusion(monkeypatch):
+    path = pack([chat(*[f"陶艺技巧 {i}" for i in range(129)])])
+    folder,_,_=a.store(path)
+    sent=[]
+    def mock(folder, units, texts):
+        assert set(texts) == {u.id for u in units}
+        sent.append([u.ref for u in units])
+        return [dict(label(i),kind="变更" if i==33 else "陈述") for i in range(len(units),0,-1)]
+    monkeypatch.setattr(ui,"run_codex",mock)
+    answers(monkeypatch,"1","y","g1","1,64,96","y","1","y")
+    for _ in range(3):
+        ui.classify(folder)
+    p=c.Plan()
+    a.verify(folder,p.add)
+    results,todo=ui.resume(folder/"catalog",p.batches)
+    assert not todo and list(map(len,sent))==[32,93,1]
+    assert len(set(ref for group in sent for ref in group))==126
+    assert results[p.batches[2][1].id]["kind"]=="变更"
+    for b,i in [(1,0),(2,31),(3,31)]:
+        assert results[p.batches[b][i].id] is None
+    assert all(item["id"] <= 32 for item in results.values() if item)
+    ui.local_review(folder)
+
+
+def test_group_gap_cancels_whole_call(monkeypatch):
+    folder,_,_=a.store(pack([chat(*["陶艺"]*96)]))
+    monkeypatch.setattr(ui,"run_codex", lambda *args:[label(i) for i in range(1,96)])
+    answers(monkeypatch,"g1","y")
+    with pytest.raises(a.Error,match="MODEL_GAP"):
+        ui.classify(folder)
+    assert not list((folder/"catalog").glob("*.json"))
+    monkeypatch.setattr(ui,"run_codex",lambda *args:[label(i) for i in range(1,33)])
+    answers(monkeypatch,"1","y")
+    ui.classify(folder)
+    assert len(list((folder/"catalog").glob("*.json")))==1
+
+
+def test_group_caps_and_user_routes():
+    p=c.Plan()
+    _,counts,_=a.store(pack([chat("陶艺"*12000,"工号是甲","避开\u202e符号")]),p.add)
+    p.audit(counts)
+    assert p.user_routes==dict(sensitive=1,preview=1,control=1)
+    assert c.group_calls(p.batches,[1,2,3,4])==[[1,2],[3,4]]
+    assert c.group_calls(p.batches,[2,4])==[[2,4]]
+
+
+def test_grouped_estimate_no_model(monkeypatch,capsys):
+    folder,_,_=a.store(pack([chat(*["历史短句"]*97)]))
+    monkeypatch.setattr(ui,"run_codex",lambda *args:pytest.fail("model"))
+    answers(monkeypatch,"")
+    ui.classify(folder)
+    output=capsys.readouterr().out
+    assert "T105-OPTIONS single=4 grouped=2" in output and "历史短句" not in output

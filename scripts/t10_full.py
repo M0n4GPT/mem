@@ -25,6 +25,7 @@ def summary(counts, plan):
     stats("T104-TEXT", counts, "user main branch unknown saved undated")
     print("T104-CHECK zip=OK ledger=OK nodes_unaccounted=0")
     stats("T104-ROUTE", plan.counts, "other format control sensitive instruction preview")
+    stats("T105-USER", plan.user_routes, "other format control sensitive instruction preview")
     stats("T104-PLAN", plan.counts, "user assistant parts chars")
     print(f"T104-COST batches={len(plan.batches)} · 仅为会话数估算，不含重试。")
 
@@ -204,6 +205,28 @@ def preview(groups, texts):
             omit.add(refs[int(part)-1])
 
 
+def preview_texts(folder, groups):
+    """Replay selected slices; all source rows still verified before preview."""
+    wanted = defaultdict(list)
+    for group in groups:
+        for u in group:
+            wanted[u.ref].append(u)
+    texts = {}
+
+    def collect(entry):
+        if entry.ref not in wanted:
+            return
+        require(catalog.reason(entry) == "preview", "ROUTE_CHANGED")
+        for u in wanted[entry.ref]:
+            part = entry.text[u.start:u.end]
+            require(archive.digest(part) == u.checksum and u.role == entry.role, "SOURCE_CHANGED")
+            texts[u.id] = part
+
+    archive.verify(folder, collect)
+    require(len(texts) == sum(map(len, groups)), "TEXT_GAP")
+    return texts
+
+
 def classify(folder):
     plan = catalog.Plan()
     summary(archive.verify(folder, plan.add), plan)
@@ -213,37 +236,48 @@ def classify(folder):
         report(dest, plan, results, todo)
         if not todo:
             return
-        limit = min(8, len(todo))
+        merged = catalog.group_calls(plan.batches, todo)
+        print(f"T105-OPTIONS single={len(todo)} grouped={len(merged)} · 待处理会话上限，不含重试。")
         print("只在私密环境预览，终端可能保留历史。长消息可能跨批，先前已发出的部分不能撤回。")
-        answer = input(f"预览接下来多少批（1–{limit}，首次建议 1，回车退出）> ").strip()
-        if answer not in {str(n) for n in range(1,limit+1)}:
+        print("普通模式每次最多 32 段。合并模式每次最多 96 段、12000 字，"
+              "漏号时停止，可重新选择普通模式。")
+        answer = input(f"普通 1–{min(8,len(todo))}，合并 g1–g{min(8,len(merged))}，"
+                       "首次建议 1，回车退出 > ").strip().lower()
+        if not re.fullmatch(r"g?[1-8]", answer):
             return
-        selection = todo[:int(answer)]
-        replay = catalog.Plan(selection)
-        replay.audit(archive.verify(folder, replay.add))
-        require(plan.batches == replay.batches, "SOURCE_CHANGED")
-        groups = [plan.batches[n-1] for n in selection]
-        texts = replay.texts
+        pool = merged if answer.startswith("g") else [[n] for n in todo]
+        count = int(answer[-1])
+        if count > len(pool):
+            return
+        calls = pool[:count]
         previously_held = {u.ref for batch in plan.batches for u in batch
                            if u.id in results and results[u.id] is None}
-        groups_to_show = [[u for u in group if u.ref not in previously_held] for group in groups]
-        held = preview(groups_to_show, texts)
+        groups = [[u for n in call for u in plan.batches[n-1] if u.ref not in previously_held]
+                  for call in calls]
+        texts = preview_texts(folder, groups)
+        held = preview(groups, texts)
         if held is None:
             print("已取消，没有发送。")
             return
         held |= previously_held
         try:
-            for n, batch in zip(selection, groups, strict=True):
-                path = cache_path(dest, batch)
-                units = [u for u in batch if u.ref not in held]
-                print(f"T105-BATCH n={n} selected={len(units)}", flush=True)
-                items = run_codex(folder, units, texts) if units else []
-                doc = {"local": sorted({u.ref for u in batch if u.ref in held}),
-                       "items": catalog.validate({"items":items}, units, texts)}
-                cx.write(path, json.dumps(doc, ensure_ascii=False))
+            for call, group in zip(calls, groups, strict=True):
+                units = [u for u in group if u.ref not in held]
+                print(f"T105-BATCH n={','.join(map(str,call))} selected={len(units)}", flush=True)
+                inputs = {u.id:texts[u.id] for u in units}
+                items = run_codex(folder, units, inputs) if units else []
+                labels = catalog.validate({"items":items}, units, inputs)
+                by_id = {u.id:item for u,item in zip(units, labels, strict=True)}
+                # Validate the entire response before checkpointing any constituent batch.
+                for n in call:
+                    batch = plan.batches[n-1]
+                    sent = [u for u in batch if u.ref not in held]
+                    doc = {"local": sorted({u.ref for u in batch if u.ref in held}),
+                           "items": [dict(by_id[u.id], id=i) for i,u in enumerate(sent,1)]}
+                    cx.write(cache_path(dest, batch), json.dumps(doc, ensure_ascii=False))
         finally:
             report(dest, plan, *resume(dest, plan.batches))
-    print("本轮完成。标签仅供本机查阅，未发布记忆。")
+    print("本轮完成。可重新打开继续或运行 Review 核对来源，未发布记忆。")
 
 
 def audit_labels(folder, plan, results):
