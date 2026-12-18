@@ -1,8 +1,11 @@
 # mem
 
-个人 Markdown 记忆工具，当前版本 0.4.5。T1–T8 已实现。**T9 的 Codex → ChatGPT 手工文件交接 → 全新 Codex 会话已在 Mac 实机通过。** 本轮用合成数据和本地 Git 验证了跨会话接力、离线补推和正式文件保护。ChatGPT 端需要手工传递 Markdown。交互会话需手工补录。长期记忆由用户在审核命令中预览确认。
+个人 Markdown 记忆工具，当前版本 0.5.0。T1–T8 已实现。**T9 的 Codex → ChatGPT 手工文件交接 → 全新 Codex 会话已在 Mac 实机通过。** 本轮用合成数据和本地 Git 验证了跨会话接力、离线补推和正式文件保护。ChatGPT 端需要手工传递 Markdown。交互会话需手工补录。长期记忆由用户在审核命令中预览确认。
 
 ## 从这里开始
+
+- [T10 个人部署与 ChatGPT ZIP 指南](docs/t10.md) 包含四个独立入口。首次只运行 `Mem-T10-Index.command`，选择官方导出 ZIP，本地建立过滤后的明文索引。无需安装 mem 或登录。用 `Mem-T10-Search.command` 搜索。只看文件清单可用 `Mem-T10-Inspect.command`。确认安装时再用 `Mem-T10-Setup.command`。个人安装和发布脚本专用于 M0n4GPT。
+- 本地历史不会自动进入 Git 或模型。可选的 `mem history-publish` 只在确认后发布规范化偏好快照，供 personal 项目使用。常规项目交接仍会自动尝试同步。
 
 - 在 Mac 上验证 Codex → ChatGPT App → Codex 时，双击 `Mem-T9.command`。它会在下载 Codex 前自检。只测隔离可双击 `Mem-T9-Check.command`。只测网络可双击 `Mem-T9-Network.command`，无需下载 Codex 或登录。完整联调请保持终端打开，等它生成本轮附件。详见 [T9 操作与验收记录](docs/t9.md)。这条路径需要临时登录并调用真实模型。
 - 已有交接记录时用 `mem inbox` 查看，按 [T8 审核指南](docs/t8.md) 采纳或拒绝。确认一次即提交并推送至预览中的远端。
@@ -51,6 +54,8 @@ bash scripts/create-private-repos.sh
 
 | 命令 | 使用场景 |
 | --- | --- |
+| `mem recall` | 只搜本机 ChatGPT 索引，结果含私人原话。 |
+| `mem history-publish` | 预览 personal 偏好批次。确认后替换私库中的 imports/chatgpt.md。 |
 | `mem inbox [--project ID]` | 按时间倒序列出待审核记录，含过期与 proposed 状态。 |
 | `mem show <ID>` | 查看待审核或已归档记录，可用唯一短 ID。 |
 | `mem promote <ID> --to projects/<项目ID>.md` | 预览追加内容和来源，确认后采纳并归档。也可选择全局 profile.md。 |

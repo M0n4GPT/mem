@@ -17,6 +17,15 @@ def blocks(root, project, cwd, now):
             raise ValueError("不安全的正式记忆路径")
         if path.exists():
             yield f"[{label}]\n{vault.load_text(path).strip()}"
+    if project == "personal":
+        from . import history
+        source = root / history.TARGET
+        if source.parent.is_symlink() or source.is_symlink():
+            raise ValueError("不安全的导入路径")
+        if source.exists():
+            summary = history.active_text(vault.load_text(source), now.date())
+            if summary:
+                yield summary
     recent = []
     inbox = config.directory(root / "inbox")
     for path in inbox.glob("*.md"):

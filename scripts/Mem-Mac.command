@@ -26,7 +26,7 @@ if [ "${1:-}" = --relay ]; then relay=yes; fi
 codex_only=no
 case "${0##*/}" in Mem-Codex*) codex_only=yes ;; esac
 if [ "${1:-}" = --codex-only ]; then codex_only=yes; fi
-if [ "${1:-}" = --t7 ] || [ "${1:-}" = --t9 ] || [ "${1:-}" = --t9-check ] || [ "${1:-}" = --t9-network ]; then
+if [ "${1:-}" = --t10-setup ] || [ "${1:-}" = --t7 ] || [ "${1:-}" = --t9 ] || [ "${1:-}" = --t9-check ] || [ "${1:-}" = --t9-network ]; then
     codex_only=yes
 elif [ "$interactive_only" = yes ]; then
     codex_only=yes
@@ -169,10 +169,16 @@ run_preflight() {
     grep '^T9 离线隔离自检通过' "$tmp/probe.log" | tee -a "$report"
 }
 
+if [ "${1:-}" = --t10-setup ]; then
+    # Reuse the version-pinned, checksum-verified downloads. Do not run T0 or T9.
+    . "$folder/t10_setup.sh"
+    exit 0
+fi
+
 if [ "${1:-}" = --t9 ] || [ "${1:-}" = --t9-check ] || [ "${1:-}" = --t9-network ]; then
     os_version=$(/usr/bin/sw_vers -productVersion 2>/dev/null || true)
     case "$os_version" in ""|*[!0-9.]*) os_version=unknown ;; esac
-    note "Mem T9 v0.4.5 / ${arch} / macOS ${os_version} · 先进行本机隔离自检。"
+    note "Mem T9 v0.5.0 / ${arch} / macOS ${os_version} · 先进行本机隔离自检。"
     preflight=no
     if command -v python3 >/dev/null && python3 -I -S -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
         run_preflight "$(type -P python3)" || exit 1

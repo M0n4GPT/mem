@@ -139,3 +139,24 @@ def reject(record_id: str, local: bool = typer.Option(False, "--local", help="�
     """确认后拒绝交接，归档原文并保留正式记忆。"""
     from .review import decide
     typer.echo(invoke(decide, record_id, None, local, confirm_review))
+
+
+@app.command("recall")
+def recall(keyword: str = typer.Option(..., "--keyword", prompt="本机历史关键词"),
+           limit: int = typer.Option(12, min=1, max=50)):
+    """只搜索本机历史索引，不加载到模型或 Git。"""
+    from .history import search
+    typer.echo(invoke(search, keyword, limit))
+
+
+@app.command("history-publish")
+def history_publish(omit: list[str] = typer.Option([], "--omit", help="本批排除的偏好类别，可重复"),
+                    clear: bool = typer.Option(False, "--clear", help="预览清空已发布偏好快照")):
+    """预览个人偏好整批差异，确认后提交并推送。"""
+    from .history_review import publish
+
+    def confirm(preview):
+        typer.echo(preview)
+        return typer.confirm("确认将以上更改提交并推送至指定私库？", default=False)
+
+    typer.echo(invoke(publish, omit, clear, confirm))

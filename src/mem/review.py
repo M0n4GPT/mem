@@ -171,23 +171,28 @@ def prepare(root, key, target):
 
 def commit(root, plan):
     """Construct only the reviewed tree. A failed build leaves the real index untouched."""
+    additions = {plan.archive: plan.raw}
+    if plan.target:
+        additions[plan.target] = plan.before + plan.addition
+    action = "Promote" if plan.target else "Reject"
+    return commit_changes(root, plan.head, additions, f"{action} {plan.source}", plan.source)
+
+
+def commit_changes(root, head, additions, message, remove=None):
     with TemporaryDirectory(dir=root / ".git") as temp:
         index = Path(temp) / "index"
-        git(root, "read-tree", plan.head, index=index)
-        git(root, "update-index", "--force-remove", "--", plan.source, index=index)
-        additions = {plan.archive: plan.raw}
-        if plan.target:
-            additions[plan.target] = plan.before + plan.addition
+        git(root, "read-tree", head, index=index)
+        if remove:
+            git(root, "update-index", "--force-remove", "--", remove, index=index)
         for name, data in additions.items():
             blob = git(root, "hash-object", "-w", "--stdin", stdin=data).stdout.strip()
             git(root, "update-index", "--add", "--cacheinfo", "100644", blob, name, index=index)
         tree = git(root, "write-tree", index=index).stdout.strip()
-        action = "Promote" if plan.target else "Reject"
         revision = git(root, "-c", "user.name=mem", "-c", "user.email=mem@localhost",
-                       "commit-tree", tree, "-p", plan.head,
-                       "-m", f"{action} {plan.source}").stdout.strip()
+                       "commit-tree", tree, "-p", head,
+                       "-m", message).stdout.strip()
 
-    if clean_head(root) != plan.head:
+    if clean_head(root) != head:
         raise ValueError("审核期间 HEAD 已变化，请重新预览")
     git(root, "merge", "--ff-only", "--no-edit", revision)
     if clean_head(root) != revision:
