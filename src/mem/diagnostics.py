@@ -20,7 +20,13 @@ RULES = (
     ("CONFIG", "参数或配置异常", r"toml parse|loading config|invalid config|unexpected argument"),
     ("TIMEOUT", "请求超时", r"timed out|timeout|deadline exceeded"),
     ("SERVER", "远端服务异常", r"\b50[0234]\b|server_error"),
-    ("NETWORK", "网络连接失败", r"error sending request|stream disconnected|connection (?:refused|reset|closed)|websocket|connect error"),
+    ("REFUSED", "连接被拒绝", r"connection refused"),
+    ("RESET", "连接被重置或关闭", r"connection (?:reset|closed)|broken pipe"),
+    ("HTTP", "HTTP 协议异常", r"http/2 error|http2 error|http2 protocol"),
+    ("SEND", "请求发送失败", r"error sending request"),
+    ("STREAM", "响应流中断", r"stream disconnected|stream ended|unexpected eof"),
+    ("WEBSOCKET", "WebSocket 连接异常", r"websocket"),
+    ("NETWORK", "网络连接失败", r"connect error|network (?:error|unreachable)|failed to connect"),
     ("PANIC", "CLI 运行异常", r"panicked at|fatal runtime error"),
 )
 LABELS = {key: label for key, label, _ in RULES}

@@ -26,7 +26,7 @@ if [ "${1:-}" = --relay ]; then relay=yes; fi
 codex_only=no
 case "${0##*/}" in Mem-Codex*) codex_only=yes ;; esac
 if [ "${1:-}" = --codex-only ]; then codex_only=yes; fi
-if [ "${1:-}" = --t7 ] || [ "${1:-}" = --t9 ] || [ "${1:-}" = --t9-check ]; then
+if [ "${1:-}" = --t7 ] || [ "${1:-}" = --t9 ] || [ "${1:-}" = --t9-check ] || [ "${1:-}" = --t9-network ]; then
     codex_only=yes
 elif [ "$interactive_only" = yes ]; then
     codex_only=yes
@@ -169,14 +169,29 @@ run_preflight() {
     grep '^T9 离线隔离自检通过' "$tmp/probe.log" | tee -a "$report"
 }
 
-if [ "${1:-}" = --t9 ] || [ "${1:-}" = --t9-check ]; then
+if [ "${1:-}" = --t9 ] || [ "${1:-}" = --t9-check ] || [ "${1:-}" = --t9-network ]; then
     os_version=$(/usr/bin/sw_vers -productVersion 2>/dev/null || true)
     case "$os_version" in ""|*[!0-9.]*) os_version=unknown ;; esac
-    note "Mem T9 v0.4.4 / ${arch} / macOS ${os_version} · 先进行本机隔离自检。"
+    note "Mem T9 v0.4.5 / ${arch} / macOS ${os_version} · 先进行本机隔离自检。"
     preflight=no
     if command -v python3 >/dev/null && python3 -I -S -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
         run_preflight "$(type -P python3)" || exit 1
         preflight=yes
+    fi
+    if [ "${1:-}" = --t9-network ]; then
+        if [ "$preflight" != yes ]; then
+            note "网络对照检查需要本机 Python 3.9 或更高版本。"
+            exit 2
+        fi
+        note "网络对照检查仅向 chatgpt.com 发两次匿名 HTTPS 请求。无需下载、登录或调用模型。"
+        if ! confirm_action "允许用系统 curl 在沙箱外和沙箱内各检查一次？"; then exit 2; fi
+        if TMPDIR="$tmp" python3 -I -S "$folder/t9_probe.py" --network >"$tmp/net.log" 2>&1 &&
+           grep -Eq '^NET-HTTPS host=[A-Z0-9]+ sandbox=[A-Z0-9]+$' "$tmp/net.log"; then
+            grep -E '^NET-HTTPS host=[A-Z0-9]+ sandbox=[A-Z0-9]+$' "$tmp/net.log" | tee -a "$report"
+            exit 0
+        fi
+        note "网络对照检查未完成。"
+        exit 1
     fi
     if [ "${1:-}" = --t9-check ]; then
         if [ "$preflight" != yes ]; then

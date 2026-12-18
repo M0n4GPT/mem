@@ -1,10 +1,10 @@
 # mem
 
-个人 Markdown 记忆工具，当前版本 0.4.4。支持 Codex 只读接力及聊天 App 的 Markdown 文件交换。T1–T8 已实现，T9 双端自动化验收已通过。Linux 上已验证真实 CLI 对接模拟接口，macOS 26.5（arm64）上 0.4.2 已通过隔离检查、CLI 参数验证和临时登录，首次批处理退出码为 1。0.4.3 在沙箱内检查登录状态时遇到权限错误。0.4.4 增加登录前检查并修订系统配置读取规则，待 Mac 实测。交互会话需手工补录。长期记忆由用户在审核命令中预览确认。
+个人 Markdown 记忆工具，当前版本 0.4.5。支持 Codex 只读接力及聊天 App 的 Markdown 文件交换。T1–T8 已实现，T9 双端自动化验收已通过。Linux 上已验证真实 CLI 对接模拟接口，macOS 26.5（arm64）上 0.4.4 已通过沙箱内登录检查，首次批处理返回 CX-NETWORK。0.4.5 在登录前增加网络对照检查，待 Mac 实测。交互会话需手工补录。长期记忆由用户在审核命令中预览确认。
 
 ## 从这里开始
 
-- 在 Mac 上验证 Codex → ChatGPT App → Codex 时，双击 `Mem-T9.command`。它会在下载 Codex 前自检。只测隔离可双击 `Mem-T9-Check.command`。完整联调请保持终端打开，等它生成本轮附件。详见 [T9 操作与验收记录](docs/t9.md)。这条路径需要临时登录并调用真实模型。
+- 在 Mac 上验证 Codex → ChatGPT App → Codex 时，双击 `Mem-T9.command`。它会在下载 Codex 前自检。只测隔离可双击 `Mem-T9-Check.command`。只测网络可双击 `Mem-T9-Network.command`，无需下载 Codex 或登录。完整联调请保持终端打开，等它生成本轮附件。详见 [T9 操作与验收记录](docs/t9.md)。这条路径需要临时登录并调用真实模型。
 - 已有交接记录时用 `mem inbox` 查看，按 [T8 审核指南](docs/t8.md) 采纳或拒绝。确认一次即提交并推送至预览中的远端。
 - 聊天 App 可以直接上传 [合成样例](docs/app-demo.md)，询问上次进度和下一步。导出、回收和安全说明见 [T7 使用指南](docs/t7.md)。
 - 在 Mac 上解压后，双击 Mem-T7.command 可用合成项目验证本机隔离和接力。需要 Git 与 uv，无需登录 GitHub 或模型。独立的旧版 T0 脚本见下文。

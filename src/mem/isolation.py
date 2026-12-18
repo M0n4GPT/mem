@@ -58,7 +58,8 @@ MAC_PROFILE = """
 (allow file-read* file-test-existence
   (subpath "/usr/share") (subpath "/dev") (literal "/private/var/select/sh")
   (subpath "/private/etc/ssl")
-  (literal "/private/etc/resolv.conf") (subpath "/private/var/db/timezone"))
+  (literal "/private/etc/resolv.conf") (literal "/private/var/run/resolv.conf")
+  (subpath "/private/var/db/timezone"))
 ; Codex loads system policy before checking credentials. Only these exact
 ; files and the agents directory itself, never the whole /etc tree.
 (allow file-read* file-test-existence
@@ -171,6 +172,24 @@ def command(exe, work, auth):
     return args, "/tools/codex", Path("/work"), Path("/auth")
 
 
+SYSTEM_CA = Path("/private/etc/ssl/cert.pem")
+
+
+def system_ca_available():
+    if sys.platform != "darwin":
+        return False
+    try:
+        if not SYSTEM_CA.is_file() or SYSTEM_CA.resolve(strict=True) != SYSTEM_CA:
+            return False
+        for path in (SYSTEM_CA, *SYSTEM_CA.parents):
+            info = path.stat()
+            if info.st_uid != 0 or info.st_mode & 0o022:
+                return False
+        return True
+    except (OSError, RuntimeError):
+        return False
+
+
 class Sandbox:
     def __init__(self, exe, work, auth):
         self.prefix, self.cli, home, codex = command(exe, work, auth)
@@ -267,5 +286,9 @@ def isolated(exe):
                 if path.is_relative_to(root) or root.is_relative_to(path):
                     raise ValueError("程序、临时目录及专用登录目录需与项目和 vault 分离")
         box = Sandbox(exe, work, auth)
+        if os.environ.get("MEM_T9_SYSTEM_CA") == "1":
+            if not system_ca_available():
+                raise ValueError("无法验证 macOS 系统证书文件")
+            box.env["CODEX_CA_CERTIFICATE"] = str(SYSTEM_CA)
         box.probe()
         yield box

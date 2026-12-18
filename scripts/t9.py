@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from mem import adapters, diagnostics, exchange, vault
+from mem import adapters, diagnostics, exchange, isolation, netcheck, vault
 from mem.isolation import ERRORS, Sandbox
 
 PROJECT = "relay"
@@ -196,6 +196,27 @@ class Relay:
             detail = diagnostics.classify(result, prelogin=True)
             raise CheckFailed("登录前检查未通过，未打开浏览器 · " + detail + access_summary(box))
 
+    def network(self, report):
+        # Run only before OAuth. The two curl processes receive no login state.
+        with tempfile.TemporaryDirectory(prefix="mem-net-", dir=self.a.env["TMPDIR"]) as tmp:
+            box = Sandbox(self.exe, Path(tmp).resolve(), self.auth)
+            report(netcheck.compare(box))
+            state, ws, target = netcheck.native(box)
+            report(f"NET-CODEX http={state} ws={ws} ws_target={target}")
+            if state == "TLS" and isolation.system_ca_available():
+                print("证书检查失败。仅在设备策略允许时，可为本轮 Codex 补充 macOS 系统证书包。"
+                      "保留 TLS 校验，不修改系统设置。", flush=True)
+                if input("使用系统证书包复测一次？[y/N] ").strip().lower() in ("y", "yes"):
+                    box.env["CODEX_CA_CERTIFICATE"] = str(isolation.SYSTEM_CA)
+                    state, ws, target = netcheck.native(box)
+                    report(f"NET-SYSTEM-CA http={state} ws={ws} ws_target={target}")
+                    require(state == "OK", "系统证书包复测未通过，未打开登录页，未请求模型")
+                    self.a.env["MEM_T9_SYSTEM_CA"] = "1"
+            if state in ("UNKNOWN", "PROBE_TIMEOUT", "WARN"):
+                report("T9 · 原生网络检查无确定结论，是否登录由你决定")
+            elif state != "OK":
+                raise CheckFailed("Codex 网络检查未通过，未打开登录页，未请求模型")
+
     def snapshot(self, repo, ref):
         return self.a.git(repo, "ls-tree", "-r", ref, "--", "INDEX.md", "profile.md", "projects")
 
@@ -337,6 +358,12 @@ def main():
             report(f"T9 · 本机隔离探针及 CLI 参数通过，手工中转端 {args.client}")
             relay.prelogin()
             report("T9 · 登录前检查通过，沙箱内 Codex 正确识别空白登录状态")
+            if sys.platform == "darwin":
+                print("将使用临时空白配置检查 OpenAI 服务连接。系统 curl 在沙箱外和沙箱内各发一次"
+                      "匿名 HTTPS 请求，Codex 在沙箱内检查 HTTP 和 WebSocket。不提交提示词。", flush=True)
+                if input("继续网络检查？[y/N] ").strip().lower() not in ("y", "yes"):
+                    raise KeyboardInterrupt
+                relay.network(report)
             print("需要在官方页面临时登录 Codex，程序正常退出时清理临时授权目录。"
                   "只在许可设备运行，最多发起两次真实批处理，可能消耗额度。", flush=True)
             if input("同意继续？[y/N] ").strip().lower() not in ("y", "yes"):

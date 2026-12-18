@@ -1,4 +1,4 @@
-"""Offline T9 preflight. Uses only Python's standard library and synthetic files."""
+"""Standard-library preflight. Network access requires explicit opt-in."""
 from pathlib import Path
 import sys
 import tempfile
@@ -22,6 +22,10 @@ def main():
                 protected.append((label, path))
             box = Sandbox(Path("/usr/bin/true"), work, auth)
             box.check(protected)
+            if sys.argv[1:] == ["--network"]:
+                from mem.netcheck import compare
+                print(compare(box))
+                return 0
     except ValueError as exc:
         print(f"T9 自检失败 · {exc}")
         return 1

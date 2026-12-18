@@ -18,7 +18,12 @@ def error(stdout="", stderr="", status=1):
 @pytest.mark.parametrize("cause,expected", [
     ("failed to lookup address: DNS failure", "DNS"),
     ("TLS handshake error: invalid peer certificate", "TLS"),
-    ("error sending request for url (hidden)", "NETWORK"),
+    ("error sending request for url (hidden)", "SEND"),
+    ("stream disconnected before completion", "STREAM"),
+    ("websocket handshake failed", "WEBSOCKET"),
+    ("connection reset by peer", "RESET"),
+    ("connection refused", "REFUSED"),
+    ("http/2 error", "HTTP"),
     ("path must be shorter than SUN_LEN", "SOCKET"),
     ("os error 1: Operation not permitted", "PERMISSION"),
     ("unable to open database", "STORE"),
@@ -118,12 +123,13 @@ def test_t9_login_gate_and_cleanup(tmp_path, monkeypatch, cache_exists):
 
     monkeypatch.setattr(t9.Relay, "setup", setup)
     monkeypatch.setattr(t9.Relay, "prelogin", lambda self: steps.append(("prelogin",)))
+    monkeypatch.setattr(t9.Relay, "network", lambda self, report: steps.append(("network",)))
     monkeypatch.setattr(t9, "access_summary", lambda box: " auth=MISSING")
     monkeypatch.setattr(t9.subprocess, "run", login)
     monkeypatch.setattr(t9.Machine, "mem", check)
     monkeypatch.setattr(t9, "exercise", lambda *args: pytest.fail("unexpected model request"))
     assert t9.main() == 1
-    assert steps == [("doctor",), ("prelogin",), ("login",), ("doctor", "--login")]
+    assert steps == [("doctor",), ("prelogin",), ("network",), ("login",), ("doctor", "--login")]
     assert "CX-LOGIN" in report.read_text() and "auth=MISSING" in report.read_text()
     assert not homes[0].exists()
 
