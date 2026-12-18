@@ -84,7 +84,9 @@ class Machine:
             reason = next((s for s in hints if s in p.stderr), "请检查安装、登录和网络")
             isolation = re.search(r"ISO-([A-Z]+) [^\n）]+", p.stderr)
             if isolation and isolation[1] in ERRORS:
-                details = re.findall(r"(?:exit|line)=-?[0-9]{1,4}", isolation[0])
+                details = re.findall(
+                    r"\b(?:phase=(?:LAUNCHER|RUNTIME|NATIVE|BASH|SH|CODEX)|"
+                    r"signal=SIG[A-Z]{2,8}|(?:exit|line)=-?[0-9]{1,4})\b", isolation[0])
                 reason = " ".join([f"ISO-{isolation[1]}", ERRORS[isolation[1]], *details])
             raise CheckFailed(f"mem {args[0]} 失败（退出码 {p.returncode}，{reason}）")
         return p.stdout

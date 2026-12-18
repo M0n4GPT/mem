@@ -11,6 +11,7 @@ import t9
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
+    monkeypatch.setattr(isolation, "sys", SimpleNamespace(platform="linux"))
     work, auth = tmp_path / "work dir", tmp_path / "auth dir"
     work.mkdir()
     auth.mkdir()
@@ -82,6 +83,9 @@ def test_mac_profile_and_paths(tmp_path, monkeypatch):
     assert "(deny default)" in profile and "(allow default)" not in profile
     assert "file-map-executable" in profile and "(target self)" not in profile
     assert '(subpath "/System")' not in profile and '(subpath "/Users")' not in profile
+    assert '(mac-policy-name "Sandbox") (mac-syscall-number 67)' in profile
+    assert '(mac-policy-name "vnguard")' in profile
+    assert '(subpath "/private/var/db")' not in profile
     assert profile.count("(") == profile.count(")")
 
 
@@ -94,3 +98,68 @@ def test_t9_keeps_code_not_stderr(tmp_path, monkeypatch):
         machine.mem("doctor")
     assert "ISO-POLICY" in str(err.value) and "line=12" in str(err.value)
     assert "hidden" not in str(err.value)
+
+
+@pytest.mark.parametrize("native,control,phase", [
+    (0, None, "BASH"),
+    (-6, (-6, ""), "LAUNCHER"),
+    (-6, (71, "sandbox-exec: execvp() of '/' failed: Permission denied"), "RUNTIME"),
+    (-6, (1, "unknown error"), "NATIVE"),
+])
+def test_mac_abort_stages(box, monkeypatch, native, control, phase):
+    monkeypatch.setattr(isolation, "sys", SimpleNamespace(platform="darwin"))
+    calls = []
+
+    def execute(args, **kw):
+        calls.append(args[0])
+        if args[0] == "/usr/bin/true":
+            return subprocess.CompletedProcess(args, native, "", "private-log")
+        if args[0] == "/":
+            return subprocess.CompletedProcess(args, control[0], "", control[1])
+        assert args[:4] == ["/bin/bash", "--noprofile", "--norc", "-c"]
+        return subprocess.CompletedProcess(args, -6, "", "private-log")
+
+    monkeypatch.setattr(box, "execute", execute)
+    with pytest.raises(ValueError, match="ISO-ABORT") as err:
+        box.check([])
+    assert f"phase={phase} exit=-6 signal=SIGABRT" in str(err.value)
+    assert "private-log" not in str(err.value)
+    assert calls == ["/usr/bin/true", "/" if native else "/bin/bash"]
+
+
+def test_mac_probe_real_shell_and_controls(box, monkeypatch, tmp_path):
+    monkeypatch.setattr(isolation, "sys", SimpleNamespace(platform="darwin"))
+    original = box.execute
+
+    def shell(args, **kw):
+        if args[0] == "/bin/bash":
+            args[0] = os.getenv("MEM_TEST_BASH", "/bin/bash")
+        return original(args, **kw)
+
+    monkeypatch.setattr(box, "execute", shell)
+    path = tmp_path / "protected"
+    box.check([("VAULT", path)])
+    path.write_text("synthetic")
+    with pytest.raises(ValueError, match="ISO-VAULT"):
+        box.check([("VAULT", path)])
+    assert not list(box.auth.iterdir()) and not list(box.work.iterdir())
+
+
+def test_t9_keeps_abort_stage(tmp_path, monkeypatch):
+    machine = t9.Machine(tmp_path / "A")
+    msg = str(isolation.failure("ABORT", -6, phase="BASH")) + " /private/hidden"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw:
+                        subprocess.CompletedProcess([], 1, "", msg))
+    with pytest.raises(t9.CheckFailed) as err:
+        machine.mem("doctor")
+    assert "phase=BASH exit=-6 signal=SIGABRT" in str(err.value)
+    assert "hidden" not in str(err.value)
+
+
+def test_codex_version_abort(box, monkeypatch):
+    from mem import adapters
+    monkeypatch.setattr(box, "execute", lambda args, **kw:
+                        subprocess.CompletedProcess(args, -6, "", "private-log"))
+    with pytest.raises(ValueError, match="phase=CODEX exit=-6 signal=SIGABRT") as err:
+        adapters.capabilities(box)
+    assert "private-log" not in str(err.value)

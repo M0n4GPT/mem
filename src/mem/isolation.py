@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import os
 import re
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -15,13 +16,33 @@ MAC_PROFILE = """
 (allow signal (target same-sandbox))
 (allow process-info* (target same-sandbox))
 (allow sysctl-read)
+; Darwin's startup routines query the container expectation and guarded vnodes.
+(allow system-mac-syscall (mac-policy-name "vnguard"))
+(allow system-mac-syscall
+  (require-all (mac-policy-name "Sandbox") (mac-syscall-number 67)))
 (allow mach-lookup
+  (global-name "com.apple.secinitd")
+  (global-name "com.apple.bsd.dirhelper")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.logd")
+  (global-name "com.apple.trustd")
   (global-name "com.apple.system.logger")
   (global-name "com.apple.SystemConfiguration.configd")
   (global-name "com.apple.trustd.agent")
   (global-name "com.apple.dnssd.service")
   (global-name "com.apple.system.opendirectoryd.libinfo"))
+(allow ipc-posix-shm-read* (ipc-posix-name "apple.shm.notification_center"))
 (allow file-read-metadata)
+(allow file-test-existence
+  (literal "/etc") (literal "/tmp") (literal "/var")
+  (literal "/System/Volumes") (literal "/System/Volumes/Data")
+  (literal "/System/Volumes/Data/private"))
+(allow file-read* file-test-existence
+  (literal "/") (literal "/private/etc/localtime")
+  (literal "/private/etc/passwd") (literal "/private/etc/services")
+  (literal "/private/etc/protocols") (literal "/private/etc/hosts")
+  (subpath "/Library/Preferences/Logging"))
 (allow file-read* file-test-existence file-map-executable
   (subpath "/System/Library") (subpath "/usr/lib")
   (subpath "/Library/Apple/usr/lib") (subpath "/Library/Apple/System/Library")
@@ -29,7 +50,7 @@ MAC_PROFILE = """
   (literal (param "CLI")))
 (allow file-read* file-test-existence
   (subpath "/usr/share") (subpath "/dev") (literal "/private/var/select/sh")
-  (subpath "/private/etc/ssl") (literal "/private/etc/hosts")
+  (subpath "/private/etc/ssl")
   (literal "/private/etc/resolv.conf") (subpath "/private/var/db/timezone"))
 (allow file-write* (literal "/dev/null") (literal "/dev/tty"))
 (allow file-read* file-test-existence file-write* (subpath (param "WORK")) (subpath (param "AUTH")))
@@ -65,6 +86,10 @@ ERRORS = {
     "DENIED": "系统拒绝启动沙箱或执行探针",
     "LOADER": "系统动态库加载失败",
     "START": "探针未能启动",
+    "ABORT": "启动进程异常中止",
+    "NATIVE": "沙箱内的系统程序未能正常退出",
+    "BASH": "系统 Bash 未返回首个检查标记",
+    "CODEX": "隔离环境内无法执行 Codex",
     "WORK": "无法写入临时工作目录",
     "AUTH": "无法写入专用授权目录",
     "SHELL": "无法建立子进程或读取自检文件",
@@ -77,26 +102,36 @@ ERRORS = {
 }
 
 
-def failure(code, status=None, line=None):
+def failure(code, status=None, line=None, *, phase=None):
     detail = f"ISO-{code} {ERRORS[code]}"
+    if phase:
+        detail += f" phase={phase}"
     if status is not None:
         detail += f" exit={status}"
+        if status < 0:
+            try:
+                detail += f" signal={signal.Signals(-status).name}"
+            except ValueError:
+                pass
     if line is not None:
         detail += f" line={line}"
     return ValueError(f"进程隔离未通过，已停止（{detail}）")
 
 
-def startup_failure(result):
+def startup_failure(result, phase=None):
     error = result.stderr.lower()
     line = re.search(r"(?:line |at |:)([0-9]{1,3})(?:[:, )]|$)", error)
     if any(s in error for s in ("syntax", "unbound", "profile", "invalid filter",
                                 "invalid argument", "compile", "unknown operation")):
-        return failure("POLICY", result.returncode, line[1] if line else None)
+        return failure("POLICY", result.returncode, line[1] if line else None, phase=phase)
     if "dyld" in error or "library not loaded" in error:
-        return failure("LOADER", result.returncode)
+        return failure("LOADER", result.returncode, phase=phase)
     if "operation not permitted" in error or "permission denied" in error:
-        return failure("DENIED", result.returncode)
-    return failure("START", result.returncode)
+        return failure("DENIED", result.returncode, phase=phase)
+    code = {"NATIVE": "NATIVE", "BASH": "BASH", "CODEX": "CODEX"}.get(phase, "START")
+    if result.returncode == -signal.SIGABRT:
+        code = "ABORT"
+    return failure(code, result.returncode, phase=phase)
 
 
 def command(exe, work, auth):
@@ -148,26 +183,47 @@ class Sandbox:
             raise ValueError("无法验证隔离，缺少 vault 索引、配置或绑定")
         self.check(protected)
 
+    def _run_probe(self, args, phase):
+        try:
+            return self.execute(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+        except FileNotFoundError:
+            raise failure("MISSING", phase=phase) from None
+        except OSError:
+            raise failure("LAUNCH", phase=phase) from None
+        except subprocess.TimeoutExpired:
+            raise failure("TIMEOUT", phase=phase) from None
+
+    def _mac_runtime(self):
+        # No shell or startup files. If even true aborts, determine whether
+        # sandbox-exec reaches execvp by asking it to execute a directory.
+        native = self._run_probe(["/usr/bin/true"], "NATIVE")
+        if not native.returncode:
+            return
+        phase = "NATIVE"
+        if native.returncode < 0:
+            control = self._run_probe(["/"], "LAUNCHER")
+            if control.returncode < 0:
+                raise startup_failure(control, "LAUNCHER")
+            if "execvp" in control.stderr.lower():
+                phase = "RUNTIME"
+        raise startup_failure(native, phase)
+
     def check(self, protected):
+        shell, phase = ["/bin/sh"], "SH"
+        if sys.platform == "darwin":
+            self._mac_runtime()
+            shell, phase = ["/bin/bash", "--noprofile", "--norc"], "BASH"
         args = [part for label, path in protected for part in (label, str(path))]
         with tempfile.TemporaryDirectory(dir=self.work) as work, \
                 tempfile.TemporaryDirectory(dir=self.auth) as auth:
-            try:
-                result = self.execute(["/bin/sh", "-c", CHECK, "check",
-                                       Path(work).name, Path(auth).name, *args],
-                                      stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
-            except FileNotFoundError:
-                raise failure("MISSING") from None
-            except OSError:
-                raise failure("LAUNCH") from None
-            except subprocess.TimeoutExpired:
-                raise failure("TIMEOUT") from None
+            result = self._run_probe([*shell, "-c", CHECK, "check", Path(work).name,
+                                      Path(auth).name, *args], phase)
             stages = result.stdout.splitlines()
             if not stages:
-                raise startup_failure(result)
+                raise startup_failure(result, phase)
             if result.returncode:
                 code = stages[-1] if stages[-1] in ERRORS else "VERIFY"
-                raise failure(code, result.returncode)
+                raise failure(code, result.returncode, phase=phase)
             expected = ["WORK", "AUTH", "SHELL", "ENV", *args[::2], "PASS"]
             if stages != expected or not all(
                 (Path(d) / "write").is_file() and (Path(d) / "write").read_bytes() == b"ok"

@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 
-from . import config, exchange, vault
+from . import config, exchange, isolation, vault
 from .scan import scan
 
 
@@ -33,7 +33,7 @@ def capabilities(box, interactive=True, batch=True):
         p = box.execute([box.cli, *args], timeout=10, stdin=subprocess.DEVNULL,
                         capture_output=True)
         if p.returncode:
-            raise ValueError("隔离环境内无法执行 Codex，请检查安装包和权限")
+            raise isolation.startup_failure(p, "CODEX")
         return p.stdout
 
     version = re.search(r"\b\d+\.\d+\.\d+\b", inspect("--version"))
