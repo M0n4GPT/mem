@@ -36,6 +36,7 @@ test "$4" = -s && test "$5" = read-only && test "$6" = -o && test "$8" = - || ex
 case "$*" in *test-785*) exit 90;; esac
 prompt=$(cat)
 case "$prompt" in
+  *UNAUTHORIZED*) echo "401 Unauthorized private-error" >&2; exit 1 ;;
   *FAIL*) echo private-error >&2; exit 17 ;;
   *EMPTY*) exit 0 ;;
   *NONE*) echo NO_HANDOFF > "$7"; exit ;;
@@ -92,7 +93,7 @@ def test_relay(fake, setup):
 
 @pytest.mark.parametrize("task,code,notice", [
     ("EMPTY", 0, "mem handoff --manual"), ("NONE", 0, "mem handoff --manual"),
-    ("FAIL", 17, "未自动入库"), ("PLAIN", 1, "交接标识"), ("SECRET", 1, "疑似凭据")])
+    ("UNAUTHORIZED", 1, "401 授权失败"), ("FAIL", 17, "未自动入库"), ("PLAIN", 1, "交接标识"), ("SECRET", 1, "疑似凭据")])
 def test_failures(fake, setup, task, code, notice):
     r = batch(fake, task)
     assert r.exit_code == code and notice in r.output, r.output

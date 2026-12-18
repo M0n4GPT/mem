@@ -26,7 +26,7 @@ if [ "${1:-}" = --relay ]; then relay=yes; fi
 codex_only=no
 case "${0##*/}" in Mem-Codex*) codex_only=yes ;; esac
 if [ "${1:-}" = --codex-only ]; then codex_only=yes; fi
-if [ "${1:-}" = --t7 ]; then
+if [ "${1:-}" = --t7 ] || [ "${1:-}" = --t9 ]; then
     codex_only=yes
 elif [ "$interactive_only" = yes ]; then
     codex_only=yes
@@ -64,6 +64,12 @@ confirm_action() {
 fetch_cli() {
     local tool=$1 asset expected url label actual file
     case "$tool/$arch" in
+        uv/arm64)
+            asset=uv-aarch64-apple-darwin.tar.gz
+            expected=5aeca67f2283f75235de40d0bd9c0a5bbc5fce23b6d48b3bf9fa1b2db08382ca ;;
+        uv/x86_64)
+            asset=uv-x86_64-apple-darwin.tar.gz
+            expected=617a3211261b0fc739562f0071aa34e9739797c510208ede8e2977c30903d041 ;;
         gh/arm64)
             asset=gh_2.108.0_macOS_arm64.zip
             expected=1d64e18a3b08c9c22109179b4c7e71efee59851afdcf36a67f0dbedbb77dc509 ;;
@@ -81,6 +87,9 @@ fetch_cli() {
     if [ "$tool" = gh ]; then
         url="https://github.com/cli/cli/releases/download/v2.108.0/$asset"
         label="GitHub CLI 2.108.0（约 16 MB）"
+    elif [ "$tool" = uv ]; then
+        url="https://github.com/astral-sh/uv/releases/download/0.13.9/$asset"
+        label="Astral uv 0.13.9"
     else
         url="https://github.com/openai/codex/releases/download/rust-v0.178.0/$asset"
         label="OpenAI Codex CLI 0.178.0（约 128 MB）"
@@ -103,6 +112,8 @@ fetch_cli() {
     fi
     if [ "$tool" = gh ]; then
         unzip -p "$file" "${asset%.zip}/bin/gh" > "$tmp/bin/gh" || return 1
+    elif [ "$tool" = uv ]; then
+        tar -xOzf "$file" "${asset%.tar.gz}/uv" > "$tmp/bin/uv" || return 1
     else
         tar -xOzf "$file" "${asset%.tar.gz}" > "$tmp/bin/codex" || return 1
     fi
@@ -141,6 +152,32 @@ detect_cli() {
 
 arch=$(uname -m)
 mkdir "$tmp/bin"
+if [ "${1:-}" = --t9 ]; then
+    note "T9 仅使用合成数据和本地 Git，最多两次真实 Codex 批处理。不会读写个人记忆库。"
+    if ! git --version >/dev/null 2>&1; then
+        note "需要可用的 Git。"
+        exit 2
+    fi
+    if ! detect_cli uv "$HOME/.cargo/bin/uv"; then
+        note "uv 未就绪。"
+        exit 2
+    fi
+    uv_bin=$resolved
+    if ! confirm_action "允许按 uv.lock 准备临时环境？可能下载 Python 与依赖。"; then exit 2; fi
+    tool_root=$(cd "$folder/.." && pwd -P)
+    export UV_PROJECT_ENVIRONMENT="$tmp/venv" UV_CACHE_DIR="$tmp/uv-cache" UV_PYTHON_INSTALL_DIR="$tmp/python"
+    if ! (cd "$tool_root" && "$uv_bin" sync --locked --no-dev); then
+        note "T9 依赖准备失败，未启动模型。"
+        exit 1
+    fi
+    if ! detect_cli codex "/Applications/Codex.app/Contents/Resources/codex" "$HOME/Applications/Codex.app/Contents/Resources/codex"; then
+        note "Codex 未就绪。"
+        exit 2
+    fi
+    export TMPDIR="$tmp"
+    "$tmp/venv/bin/python" -I "$folder/t9.py" --codex "$resolved" --report "$report" --client "${2:-chatgpt}"
+    exit 0
+fi
 if [ "${1:-}" = --t7 ]; then
     # Keep T7 independent from T0 and avoid the GitHub and login flows entirely.
     note "T7 只用临时项目、本机 Git 仓库及模拟接口，不调用 gh 或真实模型。"

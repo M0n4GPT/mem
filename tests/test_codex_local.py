@@ -18,8 +18,9 @@ class Responses(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         prompt = json.dumps(data["input"], ensure_ascii=False)
         self.server.prompts.append(prompt)
+        reply = self.server.respond(prompt) if hasattr(self.server, "respond") else REPLY
         item = dict(id="msg_1", type="message", role="assistant",
-                    content=[dict(type="output_text", text=REPLY)])
+                    content=[dict(type="output_text", text=reply)])
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()

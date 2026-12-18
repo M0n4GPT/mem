@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 from . import config, exchange, vault
 from .scan import scan
@@ -68,7 +69,17 @@ def launch(box, history, binding, batch):
     args = [box.cli, "exec", "--ephemeral", "--skip-git-repo-check",
             "-s", "read-only", "-o", box.reply, "-"]
     result = box.execute(args, input=prompt, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, timeout=300)
+                         stderr=subprocess.PIPE, timeout=300)
+    if result.returncode:
+        # Never echo CLI stderr. It can include the prompt, paths and account metadata.
+        diagnostics = (("401 unauthorized", "401 授权失败"),
+                       ("403 forbidden", "403 访问被拒"),
+                       ("429 too many requests", "429 请求受限"),
+                       ("error sending request", "网络连接失败"))
+        for pattern, message in diagnostics:
+            if pattern in result.stderr.lower():
+                print(message, file=sys.stderr)
+                break
     reply = box.work / "reply.md"
     if result.returncode or (not reply.exists() and not reply.is_symlink()):
         return result.returncode, None

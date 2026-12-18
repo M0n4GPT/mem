@@ -81,18 +81,23 @@ def test_relay(tmp_path, case):
     command = [os.getenv("MEM_TEST_BASH", "bash"), str(script)]
     if case == "interactive":
         import pty
+        import select
         import time
         master, slave = pty.openpty()
         try:
             with subprocess.Popen(command, env=env, stdin=slave, stdout=slave,
                                   stderr=subprocess.PIPE) as result:
                 os.write(master, b"y\n")
-                source_id = tmp_path / "manual-id"
+                # The fake CLI creates manual-id before writing it. Wait for the
+                # launcher's prompt, which also guarantees the CLI has exited.
                 deadline = time.monotonic() + 12
-                while not source_id.exists() and time.monotonic() < deadline and result.poll() is None:
-                    time.sleep(0.05)
-                if source_id.exists():
-                    os.write(master, source_id.read_bytes())
+                output = b""
+                while time.monotonic() < deadline and result.poll() is None:
+                    if select.select([master], [], [], .05)[0]:
+                        output += os.read(master, 8192)
+                    if "仅粘贴模型".encode() in output:
+                        os.write(master, (tmp_path / "manual-id").read_bytes())
+                        break
                 try:
                     result.wait(timeout=4)
                 except subprocess.TimeoutExpired:

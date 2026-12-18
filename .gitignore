@@ -5,3 +5,5 @@ dist/
 .DS_Store
 .mem/
 .mem.toml
+
+/scripts/mem-result-*
