@@ -134,6 +134,40 @@ def messages(item, conversation, stats):
         yield "user" if trusted and key in chain else "branch", day(msg.get("create_time")), text
 
 
+def withdrawal(value):
+    """Require an explicit request and a complete preference object."""
+    categories = "|".join(map(re.escape, VALUES))
+    cancel = re.fullmatch(
+        r"(?:请)?(?:取消|删除|清除|忘掉|忘记|重置)(?:我|我的)?(?:以前|之前|原来)?(?:的)?(?:默认)?"
+        rf"({categories})(?:的)?(?:偏好|设置|默认值|记忆)", value)
+    if cancel:
+        return cancel[1]
+    # A one-off negative formatting instruction is not a durable reset.
+    if re.fullmatch(r"(?:请)?不要(?!再|默认|一直).+", value):
+        return None
+    match = re.fullmatch(
+        r"(?:我|请)?(?:以后|今后|从现在起|现在|已经)?(?:请)?"
+        r"(?:(?:不再|别再|不要再)(?:默认)?|不要默认|取消默认|不要一直|不要)"
+        r"(?:使用|用|以)?(.+)", value)
+    if not match:
+        return None
+    obj = match[1]
+    suffixes = {
+        "语言": r"(?:来)?(?:回答|回复|交流|沟通|输出)(?:我|问题)?",
+        "详略": r"(?:地)?(?:回答|回复|答复)",
+        "系统": r"(?:系统)?",
+        "编程语言": r"(?:编程|写代码|开发)?",
+        "单位": r"(?:单位)?",
+        "温度": r"(?:表示温度)?",
+        "排版": r"(?:排版|输出|回复|格式)?",
+    }
+    for topic, suffix in suffixes.items():
+        choices = "|".join(map(re.escape, VALUES[topic]))
+        if re.fullmatch(f"(?:{choices}){suffix}", obj, re.I):
+            return topic
+    return None
+
+
 def preference(text):
     # Never infer durable facts from a quoted block, question or mixed message.
     if len(text) > 80 or "\n" in text:
@@ -143,10 +177,9 @@ def preference(text):
     if english:
         return "语言", {"english":"英文","chinese":"中文","simplified chinese":"简体中文",
                        "traditional chinese":"繁体中文"}[english[2].lower()], True
-    if len(value) < 40 and re.search("不再|别再|不喜欢|取消|不要再|不要默认|忘掉|忘记", value):
-        for topic, choices in VALUES.items():
-            if topic in value or any(choice in value for choice in choices):
-                return topic, "", True
+    negative = withdrawal(value)
+    if negative:
+        return negative, "", True
     for key, pattern in RULES.items():
         match = re.fullmatch(pattern, value, re.I)
         if match:

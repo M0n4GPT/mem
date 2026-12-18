@@ -5,7 +5,7 @@
 ## 从这里开始
 
 - [T10 个人部署与 ChatGPT ZIP 指南](docs/t10.md) 包含四个独立入口。首次只运行 `Mem-T10-Index.command`，选择官方导出 ZIP，本地建立过滤后的明文索引。无需安装 mem 或登录。用 `Mem-T10-Search.command` 搜索。只看文件清单可用 `Mem-T10-Inspect.command`。确认安装时再用 `Mem-T10-Setup.command`。个人安装和发布脚本专用于 M0n4GPT。
-- 已建立索引后，使用 [T10.2 只读分析](docs/t10-analysis.md) 查看冲突原因及长消息中的线索。汇总与私密原文预览分开运行。
+- 已建立索引后，使用 [T10.2 只读分析](docs/t10-analysis.md) 查看冲突原因及长消息中的线索。汇总与私密原文预览分开运行。另可使用 [无模型历史检索](docs/t10-explore.md)，按不同日期查看高频检索词。
 - 本地历史不会自动进入 Git 或模型。可选的 `mem history-publish` 只在确认后发布规范化偏好快照，供 personal 项目使用。常规项目交接仍会自动尝试同步。
 
 - 在 Mac 上验证 Codex → ChatGPT App → Codex 时，双击 `Mem-T9.command`。它会在下载 Codex 前自检。只测隔离可双击 `Mem-T9-Check.command`。只测网络可双击 `Mem-T9-Network.command`，无需下载 Codex 或登录。完整联调请保持终端打开，等它生成本轮附件。详见 [T9 操作与验收记录](docs/t9.md)。这条路径需要临时登录并调用真实模型。
