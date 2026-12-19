@@ -13,13 +13,13 @@ def report(message):
 def run(agent, project=None, profile=False, clean=False, budget=4000,
         batch=None, allow_argv=False):
     if sum([project is not None, profile, clean]) > 1:
-        raise ValueError("项目、profile 与 clean 互斥")
+        raise ValueError("Choose only one of project, profile and clean")
     if batch is not None:
         if not batch.strip():
-            raise ValueError("批处理任务为空")
+            raise ValueError("Empty batch task")
         scan(batch)
     elif not clean and not allow_argv:
-        raise ValueError("交互首条提示会出现在进程参数和会话历史中。确认后加 --allow-argv，或使用 --batch")
+        raise ValueError("Interactive prompts appear in process arguments and session history. Use --allow-argv to accept or choose --batch")
     if not clean:
         context.render([], budget)
     exe = adapters.executable(agent)
@@ -32,17 +32,17 @@ def run(agent, project=None, profile=False, clean=False, budget=4000,
         try:
             code, message = adapters.launch(box, history, selected, batch)
         except subprocess.TimeoutExpired:
-            report("Codex 超时，未自动入库")
+            report("Codex timed out. Nothing saved")
             return 124
         if code:
-            report(f"Codex 退出码 {code}，未自动入库")
+            report(f"Codex exit code {code}. Nothing saved")
             return code if code > 0 else 128 - code
         if not selected:
             if message:
                 print(message)
-            report("本次未启用项目交接")
+            report("Project handoff disabled for this session")
         elif not message or message == "NO_HANDOFF":
-            report("没有交接，可用 mem handoff --manual 补录")
+            report("No handoff found. Use mem handoff --manual to add one")
         else:
             session.project_info(binding)
             report(exchange.accept(message, agent, binding))
@@ -59,35 +59,35 @@ def doctor(login=False):
         except (KeyError, OSError, ValueError, subprocess.SubprocessError) as err:
             errors.append(label)
             report(label + " · " + (str(err) if isinstance(err, ValueError)
-                                    else "请检查本机配置和权限"))
+                                    else "Check local configuration and permissions"))
 
     def project():
         with session.checkout() as binding:
-            return f"{binding}，忽略规则、会话锁和 outbox 正常"
+            return f"{binding}. Ignore rules, session lock and outbox ready"
 
     def state():
         root = config.vault()
         with gitsync.locked(root):
             if config.git(root, "status", "--porcelain").stdout:
-                raise ValueError("有未提交改动，请检查 git status")
+                raise ValueError("Uncommitted changes. Check git status")
             if "origin" not in config.git(root, "remote").stdout.split():
-                return "仅本地，无 origin"
+                return "Local only. No origin"
             p = config.git(root, "rev-list", "--left-right", "--count",
                            "HEAD...refs/remotes/origin/main", check=False)
             if p.returncode:
-                return "尚无 origin/main 的本地记录，请检查首次同步"
+                return "No local origin/main reference. Check initial sync"
             ahead, behind = p.stdout.split()
-            return f"相对本地 origin/main 领先 {ahead}，落后 {behind}，未联网"
+            return f"Ahead {ahead}, behind {behind} relative to cached origin/main. Offline check"
 
     def codex():
         with isolation.isolated(adapters.executable("codex")) as box:
             version = adapters.capabilities(box)
             if login:
                 adapters.check_login(box)
-                return version + "，隔离环境能识别登录状态，未请求模型"
-            return version + "，隔离探针及参数通过，未验证登录或模型"
+                return version + ". Sandbox recognizes sign-in. No model call"
+            return version + ". Isolation and CLI checks passed. Login and model untested"
 
-    check("项目", project)
-    check("同步", state)
+    check("Projects", project)
+    check("Sync", state)
     check("Codex", codex)
     return int(bool(errors))

@@ -52,9 +52,9 @@ def test_private_preview_gate_and_legacy_database(tmp_path):
     root=Path(__file__).resolve().parents[1]
     before=hashlib.sha256(path.read_bytes()).digest()
     for answer in ("n","y"):
-        proc=subprocess.run([os.getenv("MEM_TEST_BASH","bash"),root/"Mem-T10-Explore.command"],
+        proc=subprocess.run([os.getenv("MEM_TEST_BASH","bash"),root/"macOS/Explore.command"],
                       text=True,capture_output=True,input=answer+"\n私人\n\n",timeout=15)
-        assert proc.returncode==0 and "严格模式保留 0 条" in proc.stdout
+        assert proc.returncode==0 and "strict matches 0" in proc.stdout
         assert ("私人样例" in proc.stdout)==(answer=="y")
         assert "\x1b" not in proc.stdout+proc.stderr
     assert hashlib.sha256(path.read_bytes()).digest()==before

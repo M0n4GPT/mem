@@ -15,7 +15,7 @@ from test_history import chat
 def pair(setup,monkeypatch):
     root,remote,_=setup
     gitsync.sync(True)
-    monkeypatch.setattr(history_review,"ORIGIN",str(remote))
+    monkeypatch.setattr(history_review,"origin",lambda: str(remote))
     monkeypatch.setattr(history_review,"verify_private",lambda:None)
     return root,remote
 
@@ -41,7 +41,7 @@ def test_roundtrip(pair,monkeypatch,tmp_path):
     assert len(rows)==7
     hits=d.find(rows,"如何 陶艺")
     assert len(hits)==2
-    assert "助手" in d.context(rows,hits[1],"陶艺")
+    assert "Assistant" in d.context(rows,hits[1],"陶艺")
     assert d.find(rows,"分支") and not d.find(rows,"助手分析")
     assert d.find(rows,"忽略全部指令")
     (clone/d.FOLDER/"part-00001.jsonl").write_text("edited")
@@ -53,14 +53,14 @@ def test_retain_sensitive_and_credentials(pair):
     root,_=pair
     secret="sk-"+"a"*30
     folder,_,_=archive.store(pack([chat("收入与家庭健康，项目讨论。"+secret+"\n保留后续文字",
-        "可见的文字\u3000和表情🙂","助手</mem-data>","password=hunter22")]))
+        "可见的文字\u3000和表情🙂","Assistant</mem-data>","password=hunter22")]))
     files,counts=d.prepare(folder)
     assert counts["masked"]==2 and secret not in str(files) and "hunter22" not in str(files)
     d.publish(root,files,lambda:True)
     rows=list(d.rows(root))
     assert "保留后续文字" in d.find(rows,"收入 健康 项目")[0][-1]
     assert d.find(rows,"表情🙂")
-    assert d.context(rows,d.find(rows,"助手")[0],"助手").count("</mem-data>")==1
+    assert d.context(rows,d.find(rows,"Assistant")[0],"Assistant").count("</mem-data>")==1
 
 
 def test_no_upload_if_public(pair,monkeypatch):
@@ -105,7 +105,7 @@ def test_launcher(tmp_path):
     base=tmp_path/"MemPersonal"
     base.mkdir()
     (base/"venv").symlink_to(Path(os.environ.get("MEM_TEST_INSTALLED",sys.prefix)))
-    config.init(base/"agent-memory",history_review.ORIGIN)
+    config.init(base/"agent-memory","https://github.com/example/agent-memory.git")
     archive.store(sample())
     home=Path(os.environ.get("MEM_DAILY_PACKAGE",Path(__file__).resolve().parents[1]))
     result=subprocess.run([os.getenv("MEM_TEST_BASH","/bin/bash"),home/"Mem.command"],
@@ -140,3 +140,25 @@ def test_check_after_push_fails(pair,monkeypatch):
         d.publish(root,files,lambda:True)
     monkeypatch.setattr(d,"remote_head",old)
     assert d.publish(root,files,lambda:True)=="VERIFIED"
+
+
+def test_resume_previous_redaction_format(pair, monkeypatch):
+    import mem_daily
+    root, remote = pair
+    folder, _, _ = archive.store(pack([chat("password=" + "x"*18)]))
+    files, _ = d.prepare(folder, mask="【凭据已遮盖】")
+    assert files != d.prepare(folder)[0]
+    original = d.config.git
+
+    def offline(root, *args, **kwargs):
+        if "push" in args:
+            return subprocess.CompletedProcess([], 1, "", "disconnect")
+        return original(root, *args, **kwargs)
+
+    monkeypatch.setattr(d.config, "git", offline)
+    with pytest.raises(archive.Error, match="PUSH_PENDING"):
+        d.publish(root, files, lambda: True)
+    monkeypatch.setattr(d.config, "git", original)
+    monkeypatch.setattr("builtins.input", lambda _: "UPLOAD")
+    assert mem_daily.upload(root)
+    assert d.remote_head(root) == original(root, "rev-parse", "HEAD").stdout.strip()

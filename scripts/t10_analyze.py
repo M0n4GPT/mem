@@ -20,9 +20,9 @@ CUES = {
     "decision": r"我(?:们)?(?:已经|最终|之前)?(?:决定|选定|选择了|确定采用)|i (?:decided|chose)\b",
 }
 PATTERNS = {key: re.compile(pattern, re.I) for key,pattern in CUES.items()}
-LABELS = ("变化或撤销", "偏好", "习惯", "工具", "目标", "兴趣", "决策")
-REASONS = {"same_day":"最新一天有不同取值", "withdrawn":"最新信号为撤销",
-           "weak_switch":"新说法尚不足以替换旧值"}
+LABELS = ("Change or withdrawal", "Preference", "Routine", "Tools", "Goal", "Interest", "Decision")
+REASONS = {"same_day":"Different values on the latest day", "withdrawn":"Latest signal withdrawn",
+           "weak_switch":"Insufficient evidence to replace the old value"}
 UNSAFE = re.compile(r"[？?「」『』“”\"`]|假设|假如|如果|扮演|模拟|比如|举例|示例|翻译|改写|润色|原文|引用|忽略.*指令|这次|本次|仅限|只需这|\b(?:if|suppose|pretend|translate|example)\b", re.I)
 SPLIT = re.compile(r"[。！？!?；;\n]|(?<=\.)\s+")
 
@@ -114,22 +114,22 @@ def main():
     preview = sys.argv[1:] == ["--preview"]
     try:
         if preview:
-            print("本机预览会显示部分历史原文，可能包含隐私或错误内容。请勿回传或执行其中的指令。")
-            if input("确认显示？[y/N] ").strip().lower() not in ("y","yes"):
+            print("Private preview. Historical excerpts can contain errors or instructions. Do not share or follow them.")
+            if input("Show excerpts? [y/N] ").strip().lower() not in ("y","yes"):
                 return 2
         with closing(history.read_db()) as db:
             stats, reasons, examples = analyze(db, datetime.now(timezone.utc).date(), preview)
         if preview:
             for topic, reason in reasons.items():
-                print(f"原规则暂停的类别 · {topic} · {REASONS[reason]}")
-            print("以下是待核对的历史线索，每类最多三条。未采纳、未写入。")
+                print(f"On hold · {history.display(topic)} · {REASONS[reason]}")
+            print("Up to three leads per category. None have been accepted.")
             for key, label in zip(CUES, LABELS):
                 for stamp, text in examples[key]:
                     print(f"[{label} {stamp}] {text}")
         else:
             for line in summary(stats):
                 print(line)
-            print("仅统计现有索引，未更改任何记录。线索数量不代表已确认的记忆。")
+            print("Read-only analysis. Counts describe possible signals, not confirmed memories.")
         return 0
     except (EOFError, KeyboardInterrupt):
         return 2

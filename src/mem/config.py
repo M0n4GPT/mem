@@ -16,19 +16,19 @@ def git(root, *args, check=True, index=None, stdin=None, timeout=45):
     p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, input=stdin,
                        timeout=timeout, env=dict(env, GIT_TERMINAL_PROMPT="0", LC_ALL="C"))
     if check and p.returncode:
-        raise ValueError(f"Git {args[0]} 失败，请检查仓库和 Git 配置")
+        raise ValueError(f"Git {args[0]} failed. Check the repository and Git settings")
     return p
 
 
 def identifier(value):
     if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", value):
-        raise ValueError("无效的项目或作者 ID")
+        raise ValueError("Invalid project or author ID")
     return value
 
 
 def directory(path):
     if path.is_symlink():
-        raise ValueError("目录不能是符号链接")
+        raise ValueError("Directory cannot be a symlink")
     path.mkdir(mode=0o700, exist_ok=True)
     return path
 
@@ -39,7 +39,7 @@ def config_file():
 
 def read(path):
     if path.is_symlink() or not path.is_file():
-        raise ValueError("配置无效或未初始化")
+        raise ValueError("Invalid or missing configuration")
     with path.open("rb") as f:
         return tomllib.load(f)
 
@@ -48,14 +48,14 @@ def vault():
     root = Path(read(config_file())["vault"])
     if (not root.is_absolute() or root.resolve() != root or not (root / ".git").is_dir()
             or (root / ".git").is_symlink()):
-        raise ValueError("vault 路径无效")
+        raise ValueError("Invalid vault path")
     return root
 
 
 def save(path, key, value):
     if path.exists() or path.is_symlink():
         if read(path).get(key) != value:
-            raise ValueError("已有配置冲突")
+            raise ValueError("Conflicting configuration")
         return
     with path.open("x") as f:
         f.write(f"{key} = {json.dumps(value, ensure_ascii=False)}\n")
@@ -65,7 +65,7 @@ def init(path, remote=None):
     root = path.expanduser().resolve()
     config = config_file()
     if config.exists() and read(config).get("vault") != str(root):
-        raise ValueError("本机已有其他 vault")
+        raise ValueError("Another vault is already configured")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not any(root.iterdir()):
         git(root, "init", "-q", "-b", "main")
@@ -77,7 +77,7 @@ def init(path, remote=None):
     if (not (root / ".git").is_dir() or (root / ".git").is_symlink()
             or any(not p.is_file() or p.is_symlink()
                    for p in (root / "INDEX.md", root / "profile.md"))):
-        raise ValueError("目录非空且不是兼容的 vault")
+        raise ValueError("Nonempty directory is not a compatible vault")
     for name in ("inbox", "projects"):
         directory(root / name)
     if remote:
@@ -85,7 +85,7 @@ def init(path, remote=None):
         if old.returncode:
             git(root, "remote", "add", "origin", remote)
         elif old.stdout.strip() != remote:
-            raise ValueError("origin 已存在且地址不同")
+            raise ValueError("Existing origin points elsewhere")
     config.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     save(config, "vault", str(root))
     return root
@@ -100,16 +100,16 @@ def link(project):
     identifier(project)
     v = vault()
     if v.is_relative_to(root) or root.is_relative_to(v):
-        raise ValueError("项目与 vault 必须分离")
+        raise ValueError("Keep the project and vault separate")
     if git(root, "ls-files", "--", ".mem", ".mem.toml").stdout:
-        raise ValueError("项目已跟踪记忆文件")
+        raise ValueError("This project already tracks memory files")
     binding = root / ".mem.toml"
     if binding.exists() and read(binding).get("project") != project:
-        raise ValueError("项目已绑定其他 ID")
+        raise ValueError("Project already linked to another ID")
     exclude = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path",
                        "info/exclude").stdout.strip())
     if exclude.is_symlink() or exclude.parent.is_symlink():
-        raise ValueError("不安全的 exclude 路径")
+        raise ValueError("Unsafe exclude path")
     exclude.parent.mkdir(exist_ok=True)
     lines = exclude.read_text().splitlines() if exclude.exists() else []
     for pattern in ("/.mem/", "/.mem.toml"):
@@ -118,6 +118,6 @@ def link(project):
                 f.write(f"\n{pattern}\n")
     for item in (".mem/outbox/handoff.md", ".mem.toml"):
         if git(root, "check-ignore", "-q", "--", item, check=False).returncode:
-            raise ValueError("忽略规则被覆盖")
+            raise ValueError("Ignore rules overridden")
     directory(directory(root / ".mem") / "outbox")
     save(binding, "project", project)

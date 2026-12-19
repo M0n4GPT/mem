@@ -8,8 +8,8 @@ from .config import directory, git
 from .vault import load_text
 
 NAME = re.compile(r"inbox/[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9_-]+-[a-f0-9]{16}\.md")
-BLOCK = "发现未授权改动，已停止自动同步"
-LOCAL = "已保存到本地，远端不可达或访问被拒，请检查网络和权限后运行 mem sync"
+BLOCK = "Unexpected changes. Automatic sync stopped"
+LOCAL = "Saved locally. Check connectivity and permissions, then run mem sync"
 
 
 @contextmanager
@@ -42,7 +42,7 @@ def verify(root, name, text):
 
 def commit_pending(root):
     if any((root / ".git" / n).exists() for n in ("rebase-apply", "rebase-merge", "MERGE_HEAD")):
-        raise ValueError(f"存在未完成的合并或变基，请在 {root} 处理")
+        raise ValueError(f"Finish the merge or rebase in {root}")
     directory(root / "inbox")
     changes = git(root, "status", "--porcelain=v1", "-z", "-uall").stdout
     names = []
@@ -76,7 +76,7 @@ def check_history(root, base, bootstrap):
             ):
                 continue
         if len(parents) != 1:
-            raise ValueError("首次同步空仓库请用 mem sync --bootstrap，其他历史需人工检查")
+            raise ValueError("Use mem sync --bootstrap for an empty remote. Inspect any existing history manually")
         for line in git(root, "diff-tree", "--no-commit-id", "-r", "--name-status", rev).stdout.splitlines():
             if not line.startswith("A\t"):
                 raise ValueError(BLOCK)
@@ -99,9 +99,9 @@ def network(root, *args):
 def sync_locked(root, bootstrap=False):
     commit_pending(root)
     if "origin" not in git(root, "remote").stdout.split():
-        return "已保存到本地，未配置 origin"
+        return "Saved locally. No origin configured"
     if git(root, "branch", "--show-current").stdout.strip() != "main":
-        raise ValueError("仅同步 main 分支")
+        raise ValueError("Only main can sync")
     for _ in range(4):
         refs = network(root, "ls-remote", "--heads", "origin")
         if refs is None or refs.returncode:
@@ -109,33 +109,33 @@ def sync_locked(root, bootstrap=False):
         base = next((line.split()[0] for line in refs.stdout.splitlines()
                      if line.endswith("\trefs/heads/main")), None)
         if not base and refs.stdout:
-            raise ValueError("远端已有其他分支但无 main，请人工核对")
+            raise ValueError("Remote has branches but no main. Check manually")
         if base:
             fetch = network(root, "fetch", "--no-tags", "origin", "main")
             if fetch is None or fetch.returncode:
                 return LOCAL
             base = git(root, "rev-parse", "FETCH_HEAD").stdout.strip()
             if git(root, "merge-base", "HEAD", base, check=False).returncode:
-                raise ValueError("远端历史无共同祖先，请单独克隆并核对")
+                raise ValueError("Unrelated remote history. Clone separately and inspect")
             check_history(root, base, False)
             pull = network(root, "pull", "--rebase", "--no-autostash", "origin", "main")
             if pull is None or pull.returncode:
                 if git(root, "ls-files", "-u").stdout:
-                    raise ValueError(f"变基冲突，请在 {root} 查看 git status，解决后继续或中止变基")
-                raise ValueError(f"拉取或变基未完成，请检查 {root}，本地提交已保留")
+                    raise ValueError(f"Rebase conflict. Run git status in {root}, then resolve and continue or abort")
+                raise ValueError(f"Pull or rebase incomplete. Check {root}. Local commit saved")
             base = git(root, "rev-parse", "FETCH_HEAD").stdout.strip()
         head = check_history(root, base, bootstrap)
         if head == base:
-            return "已同步"
+            return "Synced"
         push = network(root, "push", "--porcelain", "origin", f"{head}:refs/heads/main")
         if push is None:
             return LOCAL
         if not push.returncode:
-            return "已同步"
+            return "Synced"
         if not any(reason in push.stdout + push.stderr for reason in
                    ("non-fast-forward", "fetch first", "cannot lock ref")):
             return LOCAL
-    raise ValueError("远端持续变化，已重试 3 次，本地提交保留")
+    raise ValueError("Remote kept changing after three retries. Local commit saved")
 
 
 def sync(bootstrap=False):

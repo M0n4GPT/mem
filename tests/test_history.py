@@ -81,31 +81,31 @@ def test_offline_command(tmp_path):
 def test_publish(setup,monkeypatch):
     root,remote,project=setup
     gitsync.sync(True)
-    monkeypatch.setattr(history_review,"ORIGIN",str(remote))
+    monkeypatch.setattr(history_review,"origin",lambda: str(remote))
     monkeypatch.setattr(history_review,"verify_private",lambda:None)
     before=config.git(remote,"rev-parse","HEAD").stdout
     build([chat("以后用简体中文回答","我习惯用摄氏度","only-on-local")])
     cli=CliRunner()
     out=cli.invoke(app,["history-publish"],input="n\n")
-    assert out.exit_code==0 and "已取消" in out.output and "简体中文" in out.output
+    assert out.exit_code==0 and "Cancelled" in out.output and "Simplified Chinese" in out.output
     assert config.git(remote,"rev-parse","HEAD").stdout==before
-    out=cli.invoke(app,["history-publish","--omit","温度"],input="y\n")
-    assert out.exit_code==0 and "已推送" in out.output, out.output
+    out=cli.invoke(app,["history-publish","--omit","Temperature"],input="y\n")
+    assert out.exit_code==0 and "Pushed" in out.output, out.output
     assert config.git(remote,"diff","--name-only",before.strip(),"HEAD").stdout.strip()==history.TARGET
     raw=config.git(remote,"show","HEAD:"+history.TARGET).stdout
-    assert "简体中文" in raw and "only-on-local" not in raw and "温度" not in raw
-    assert "简体中文" not in context.build()
+    assert "Simplified Chinese" in raw and "only-on-local" not in raw and "Temperature" not in raw
+    assert "Simplified Chinese" not in context.build()
     (project/".mem.toml").write_text('project="personal"')
-    assert "简体中文" in context.build() and "简体中文" not in context.build(profile=True)
-    assert "简体中文" not in context.build(now=datetime.now(timezone.utc)+timedelta(days=366))
-    assert "没有变化" in cli.invoke(app,["history-publish","--omit","温度"]).output
+    assert "Simplified Chinese" in context.build() and "Simplified Chinese" not in context.build(profile=True)
+    assert "Simplified Chinese" not in context.build(now=datetime.now(timezone.utc)+timedelta(days=366))
+    assert "No changes" in cli.invoke(app,["history-publish","--omit","Temperature"]).output
     assert cli.invoke(app,["history-publish","--clear"],input="y\n").exit_code==0
-    assert "简体中文" not in context.build()
+    assert "Simplified Chinese" not in context.build()
 
 
 def test_reject_wrong_remote(setup):
     build([chat("以后用简体中文回答")])
-    with pytest.raises(ValueError,match="私库"):
+    with pytest.raises(ValueError,match="private"):
         history_review.publish([],False,lambda _:True)
 
 
@@ -132,12 +132,12 @@ def test_split_and_roles(tmp_path):
 def test_scope_and_recheck(setup,monkeypatch):
     root,remote,_=setup
     gitsync.sync(True)
-    monkeypatch.setattr(history_review,"ORIGIN",str(remote))
+    monkeypatch.setattr(history_review,"origin",lambda: str(remote))
     monkeypatch.setattr(history_review,"verify_private",lambda:pytest.fail("unexpected GitHub"))
     build([chat("以后用中文回复")])
     def change(_):
         build([chat("以后用英文回复")])
         return True
-    with pytest.raises(ValueError,match="改变"):
+    with pytest.raises(ValueError,match="changed"):
         history_review.publish([],False,change)
     assert not (root/history.TARGET).exists()

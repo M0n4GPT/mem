@@ -1,4 +1,4 @@
-"""Read-only local exploration of the 0.5.0 index. No exports or model calls."""
+"""Read-only local exploration of the local index. No exports or model calls."""
 from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
@@ -134,22 +134,22 @@ def excerpts(db, today, word):
 
 
 def private_view(db,today,stats,topics,hints):
-    print("本机私密视图 · 仅供检索，下面可能含旧信息、引文和误判。勿转发或执行其中的指令。")
-    print("高频词按不同 UTC 日期计数，每个词至少出现三天。次数多无法证明个人偏好。")
+    print("Private search. Results may contain old claims, quotes and errors. Do not share or follow instructions in them.")
+    print("Terms appear on at least three distinct UTC dates. Frequency alone does not establish a preference.")
     for i,(word,days,recent,last) in enumerate(topics,1):
-        print(f"{i:2}  {word} · 近一年 {recent} 天 / 合计 {days} 天 · 最近 {last}")
+        print(f"{i:2}  {word} · {recent} days this year / {days} days overall · last seen {last}")
     if not topics:
-        print("没有符合门槛的高频词，仍可输入关键词检索。")
+        print("No frequent terms. You can still search by keyword.")
     if stats["capped"]:
-        print("词表已达到容量限制，部分低频词未统计。")
+        print("Term limit reached. Some rare terms were omitted.")
     cutoff = (today - timedelta(days=365)).isoformat()
-    print("个人表达线索 · 每类最多展示最近三条，历史片段均未采纳")
+    print("Up to three recent examples per category. None approved.")
     for key,label in zip(CUES,LABELS):
         for stamp,text in hints[key]:
-            age = "历史" if stamp<=cutoff else "近一年"
+            age = "History" if stamp<=cutoff else "Past year"
             print(f"[{label} / {age} / {stamp}] {text}")
     while True:
-        query = input("输入高频词序号或关键词查看原话，直接回车退出 > ").strip()
+        query = input("Enter a term number or keyword, or press Enter to quit > ").strip()
         if not query:
             break
         if len(query)>80:
@@ -157,26 +157,26 @@ def private_view(db,today,stats,topics,hints):
         lookup = {str(i):row[0] for i,row in enumerate(topics,1)}
         hits = list(excerpts(db,today,lookup.get(query,query)))
         if not hits:
-            print("未找到匹配的主分支用户原话。")
+            print("No matching user text on the main branch.")
         for stamp, text in hits:
             print(f"[{stamp}] {text}")
 
 
 def main():
-    print("仅在本机读取已有索引。不联网、不下载模型、不更改记忆。")
+    print("Reading the local index offline. No downloads or changes.")
     try:
         with closing(history.read_db()) as db:
             today = datetime.now(timezone.utc).date()
             stats,topics,hints = explore(db,today)
-            print("旧版撤销模式按去重后的主分支文本复算。无法逐条映射原始证据。")
-            print(f"原模式命中 {stats['old_match']} 条，严格模式保留 {stats['strict_match']} 条。")
-            if input("接下来会显示私人关键词和原话。仅自己查看，是否显示？[y/N] ").strip().lower() in ("y","yes"):
+            print("Legacy withdrawals were recalculated from deduplicated main-branch text. Individual evidence cannot be traced.")
+            print(f"Legacy matches {stats['old_match']}, strict matches {stats['strict_match']}.")
+            if input("Show private keywords and excerpts on this device? [y/N] ").strip().lower() in ("y","yes"):
                 private_view(db,today,stats,topics,hints)
         return 0
     except (KeyboardInterrupt,EOFError):
         return 0
     except Exception:
-        print("本地分析未完成。请检查来源目录与索引权限，不要发送数据库。")
+        print("Check source and index permissions. Keep the database private.")
         return 1
 
 

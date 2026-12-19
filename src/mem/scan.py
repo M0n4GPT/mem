@@ -17,4 +17,4 @@ def scan(text):
         hit = re.search(pattern, text)
         if hit:
             line = 1 + text.count("\n", 0, hit.start())
-            raise ValueError(f"疑似凭据 {label}，第 {line} 行")
+            raise ValueError(f"Possible credential {label} on line {line}")

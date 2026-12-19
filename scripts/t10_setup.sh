@@ -2,30 +2,31 @@
 t10_stop() { note "T10-SETUP STOP $1"; exit 1; }
 base="$HOME/MemPersonal"
 local_config="$HOME/.config/mem"
-origin="https://github.com/M0n4GPT/agent-memory.git"
+
 vault="$base/agent-memory"
 pilot="$base/pilot"
-note "T10 · 新安装到 ~/MemPersonal，专用配置在 ~/.config/mem。只克隆私有记忆库，不推送。"
-note "安装会保留 mem 和所需的 gh、Codex，可能下载 Python 与依赖。不会读取 ChatGPT 导出或请求模型。"
+note "Install to ~/MemPersonal with settings in ~/.config/mem. Setup clones a private vault without pushing."
+note "Setup keeps mem, gh and Codex and may download Python and dependencies. No chat history or model access."
 for item in "$base" "$local_config"; do
-    if [ -e "$item" ] || [ -L "$item" ]; then t10_stop "EXISTS 已有安装或配置，请保留并核对，未覆盖。"; fi
+    if [ -e "$item" ] || [ -L "$item" ]; then t10_stop "EXISTS Existing installation or configuration found. Nothing overwritten."; fi
 done
-if [ -L "$HOME/.config" ]; then t10_stop "CONFIG 请核对 .config 符号链接。"; fi
+if [ -L "$HOME/.config" ]; then t10_stop "CONFIG Check the .config symlink."; fi
 command -v git >/dev/null && git --version >/dev/null || t10_stop GIT
-if ! confirm_action "在获准使用的个人设备上安装并克隆 M0n4GPT/agent-memory？"; then exit 2; fi
+if ! confirm_action "Install on this authorized device and clone your private agent-memory repository?"; then exit 2; fi
 detect_cli uv "$HOME/.cargo/bin/uv" || t10_stop UV
 uv_bin="$resolved"
 detect_cli gh "$HOME/bin/gh" || t10_stop GH
 gh_bin="$resolved"
 if ! "$gh_bin" auth status --hostname github.com >/dev/null 2>&1; then
-    if ! confirm_action "使用 GitHub 官方网页登录？凭据由 gh 在本机管理。"; then exit 2; fi
+    if ! confirm_action "Sign in through GitHub in your browser? GitHub CLI manages credentials locally."; then exit 2; fi
     "$gh_bin" auth login --hostname github.com --git-protocol https --web --skip-ssh-key || t10_stop GH_LOGIN
 fi
 account=$("$gh_bin" api user --jq .login) || t10_stop GH_LOGIN
-[ "$account" = M0n4GPT ] || t10_stop "ACCOUNT 请核对当前 gh 账号。"
-repo=$("$gh_bin" api repos/M0n4GPT/agent-memory --jq 'if .private and .visibility == "private" and .permissions.push and .default_branch == "main" then .full_name else "invalid" end') || t10_stop GH_REPO
-[ "$repo" = "M0n4GPT/agent-memory" ] || t10_stop "REPO 无法确认私有属性、main 或写权限。"
-note "T10-SETUP PRIVATE M0n4GPT/agent-memory"
+[[ "$account" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || t10_stop "ACCOUNT Check your active GitHub account."
+origin="https://github.com/$account/agent-memory.git"
+repo=$("$gh_bin" api "repos/$account/agent-memory" --jq 'if .private and .visibility == "private" and .permissions.push and .default_branch == "main" then .full_name else "invalid" end') || t10_stop GH_REPO
+[ "$repo" = "$account/agent-memory" ] || t10_stop "REPO Verify privacy, main and push access."
+note "T10-SETUP PRIVATE $account/agent-memory"
 detect_cli codex "/Applications/Codex.app/Contents/Resources/codex" "$HOME/Applications/Codex.app/Contents/Resources/codex" || t10_stop CODEX
 codex_bin="$resolved"
 tool_root=$(cd "$folder/.." && pwd -P)
@@ -71,4 +72,4 @@ with (root/"config.toml").open("a") as f:
 PY
 "$base/bin/mem" link personal >/dev/null || t10_stop LINK
 "$base/bin/mem" doctor || t10_stop DOCTOR
-note "T10-SETUP READY · 已绑定 personal。未登录 Codex，未上传记忆。"
+note "T10-SETUP READY · Linked personal. No Codex sign-in or memory upload."

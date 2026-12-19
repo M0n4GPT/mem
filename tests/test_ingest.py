@@ -19,11 +19,11 @@ def test_replay(setup, monkeypatch):
         with pytest.raises(OSError):
             ingest("codex", NOW)
     assert src.exists()
-    assert "已同步" in ingest("codex", NOW)
+    assert "Synced" in ingest("codex", NOW)
     assert not src.exists()
     assert len(list((v / "inbox").glob("*"))) == 1
     assert "Facts (auto)" in next((v / "inbox").iterdir()).read_text()
-    assert "没有交接" in ingest("codex", NOW)
+    assert "No handoff" in ingest("codex", NOW)
     assert git(remote, "log", "-1", "--format=%s").stdout.startswith("Append")
 
 
@@ -54,4 +54,4 @@ def test_link_refusal(setup):
 
 def test_manual(setup):
     gitsync.sync(True)
-    assert "已同步" in manual(RAW.split("---\n")[-1])
+    assert "Synced" in manual(RAW.split("---\n")[-1])

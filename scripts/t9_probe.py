@@ -27,12 +27,12 @@ def main():
                 print(compare(box))
                 return 0
     except ValueError as exc:
-        print(f"T9 自检失败 · {exc}")
+        print(f"T9 check failed · {exc}")
         return 1
     except OSError as exc:
-        print(f"T9 自检失败 · 临时目录或文件访问异常 {type(exc).__name__}")
+        print(f"T9 check failed · Temporary file access error {type(exc).__name__}")
         return 1
-    print("T9 离线隔离自检通过 · 两个临时目录可写，四个受保护样本均不可读。尚未启动 Codex。")
+    print("T9 offline isolation passed · Two writable temporary folders and four unreadable samples. Codex has not started.")
     return 0
 
 

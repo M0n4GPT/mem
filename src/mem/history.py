@@ -228,7 +228,7 @@ def snapshot(db, today, *, explain=None):
 
 def build(path, dest, today):
     if path.is_symlink() or not path.is_file():
-        raise ValueError("请选一个普通 ZIP 文件")
+        raise ValueError("Select a regular ZIP file")
     stats = Counter()
     with zipfile.ZipFile(path) as z:
         members = [(m, MEMBER.fullmatch(m.filename.rsplit("/",1)[-1])) for m in z.infolist()]
@@ -301,7 +301,7 @@ def build(path, dest, today):
 def read_db():
     path = home() / "history.sqlite3"
     if path.is_symlink() or path.resolve() != path or not path.is_file() or path.stat().st_mode & 0o077:
-        raise ValueError("请先在本机建立私有历史索引")
+        raise ValueError("Build a private local history index first")
     db = sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)
     db.execute("PRAGMA trusted_schema=OFF")
     db.execute("PRAGMA temp_store=MEMORY")
@@ -310,7 +310,7 @@ def read_db():
 
 def search(query, limit=12):
     if not query.strip() or len(query) > 100 or not 1 <= limit <= 50:
-        raise ValueError("请输入 1–100 字关键词，数量上限为 50")
+        raise ValueError("Enter a keyword of 1–100 characters. Limit results to 50")
     db = read_db()
     try:
         items = db.execute("""SELECT day,source,body FROM notes
@@ -320,40 +320,58 @@ def search(query, limit=12):
         for stamp, source, body in items:
             offset = max(0, body.lower().find(query.lower())-60)
             snippet = "".join(c if c.isprintable() else " " for c in body[offset:offset+220])
-            lines.append(f"[{stamp or '无日期'} / {source}] {snippet}")
-        return "\n".join(lines) or "未命中本机索引"
+            lines.append(f"[{stamp or 'undated'} / {source}] {snippet}")
+        return "\n".join(lines) or "No local matches"
     finally:
         db.close()
 
 
-TITLE = "# ChatGPT · 个人偏好候选"
+TITLE = "# ChatGPT preference candidates"
+OLD_TITLE = "# ChatGPT · 个人偏好候选"
+# The local evidence database uses stable multilingual keys.
+DISPLAY = dict(zip("语言 中文 简体中文 繁体中文 英文 英语 详略 简洁 详细 系统 编程语言 单位 公制 英制 温度 摄氏度 华氏度 排版 纯文本".split(),
+                   ["Language", "Chinese", "Simplified Chinese", "Traditional Chinese", "English", "English language",
+                    "Detail", "Concise", "Detailed", "OS", "Programming language", "Units", "Metric", "Imperial",
+                    "Temperature", "Celsius", "Fahrenheit", "Formatting", "Plain text"], strict=True))
+KEYS = {v: k for k, v in DISPLAY.items()}
+
+
+def display(value):
+    return DISPLAY.get(value, value)
+
+
 TARGET = "imports/chatgpt.md"
 
 
-def render(rows):
-    return TITLE + "\n" + "".join(f"- {k} | {v} | {d} | {end}\n" for k,v,d,end in rows)
+def render(rows, legacy=False):
+    if not legacy:
+        return TITLE + "\n" + "".join(f"- {display(k)} | {display(v)} | {d} | {end}\n" for k,v,d,end in rows)
+    return OLD_TITLE + "\n" + "".join(f"- {k} | {v} | {d} | {end}\n" for k,v,d,end in rows)
 
 
 def parse(text):
     rows = []
     seen = set()
+    legacy = text.startswith(OLD_TITLE + "\n")
     for line in text.splitlines()[1:]:
         key, value, stamp, expires = line[2:].split(" | ")
+        if not legacy:
+            key, value = KEYS.get(key, key), KEYS.get(value, value)
         if key in seen or value not in VALUES.get(key, ()):
-            raise ValueError("偏好字段不匹配")
+            raise ValueError("Invalid preference fields")
         seen.add(key)
         observed = date.fromisoformat(stamp)
         if observed.isoformat() != stamp or (observed + timedelta(days=TTL.get(key,365))).isoformat() != expires:
-            raise ValueError("偏好日期不匹配")
+            raise ValueError("Invalid preference dates")
         rows.append((key,value,stamp,expires))
-    if text != render(rows):
-        raise ValueError("无法验证受管偏好文件，请检查来源")
+    if text != render(rows, legacy):
+        raise ValueError("Cannot verify the managed preference file. Check its source")
     return rows
 
 
 def active_text(text, today):
-    rows = [f"{k}偏好为 {v}（证据日期 {d}，{end} 到期）"
+    rows = [f"{display(k)} preference is {display(v)} (evidence {d}, expires {end})"
             for k,v,d,end in parse(text) if d <= today.isoformat() < end]
     if rows:
-        return "[ChatGPT 导入候选，未核实。如有冲突以用户当前说明及正式记忆为准]\n" + "\n".join(rows)
+        return "[Unverified ChatGPT suggestions. Current user instructions and approved memories take precedence.]\n" + "\n".join(rows)
     return ""

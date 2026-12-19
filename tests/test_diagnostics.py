@@ -58,7 +58,7 @@ def test_signal_and_no_spoof():
 def test_t9_summary(tmp_path, monkeypatch):
     machine = t9.Machine(tmp_path / "A")
     monkeypatch.setattr(subprocess, "run", lambda *a, **kw: error(stderr=(
-        "CX-TLS phase=TURN exit=1 credentials-never-printed\nCodex 退出码 1")))
+        "CX-TLS phase=TURN exit=1 credentials-never-printed\nCodex exit code 1")))
     with pytest.raises(t9.CheckFailed) as info:
         machine.mem("run")
     assert "CX-TLS phase=TURN exit=1" in str(info.value)
@@ -151,10 +151,10 @@ def test_denial_scope(msg, expected):
 
 @pytest.mark.parametrize("status,stderr,expected", [
     (1, "Not logged in\n", None),
-    (0, "Logged in", "空白环境意外"),
+    (0, "Logged in", "Unexpected login"),
     (1, "Error loading configuration: Permission denied", "CX-CONFIGREAD phase=PRELOGIN"),
-    (1, "Permission denied\nNot logged in", "登录前检查未通过"),
-    (2, "Not logged in", "登录前检查未通过"),
+    (1, "Permission denied\nNot logged in", "Pre-login check failed"),
+    (2, "Not logged in", "Pre-login check failed"),
     (1, "arbitrary private output", "CX-NOLOGIN phase=PRELOGIN"),
 ])
 def test_t9_before_browser(status, stderr, expected, tmp_path, monkeypatch):
@@ -175,7 +175,7 @@ def test_t9_before_browser(status, stderr, expected, tmp_path, monkeypatch):
     monkeypatch.setattr("builtins.input", confirm)
     assert t9.main() == (1 if expected else 2)
     text = report.read_text()
-    assert (expected or "登录前检查通过") in text
+    assert (expected or "Pre-login check passed") in text
     assert "private" not in text
 
 

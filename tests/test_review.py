@@ -15,7 +15,7 @@ def head(v):
 def add(p, raw=RAW):
     (p / ".mem/outbox/handoff.md").write_text(raw)
     result = ingest.ingest("codex", NOW)
-    return Path(result.split("，")[0]).stem
+    return Path(result.split(". ", 1)[0]).stem
 
 
 @pytest.fixture
@@ -32,8 +32,8 @@ def test_listing(pending):
     cli = CliRunner()
     r = cli.invoke(app, ["inbox", "--project", "alpha"])
     assert r.exit_code == 0 and all(k in r.output for k in
-            (key, second, "alpha", "codex", "unverified", "proposed", "已过期"))
-    assert "没有" in review.inbox("other")
+            (key, second, "alpha", "codex", "unverified", "proposed", "Expired"))
+    assert "Inbox empty" in review.inbox("other")
     r = cli.invoke(app, ["show", key[-16:-8]])
     assert r.exit_code == 0 and "Facts (auto)" in r.output and "done" in r.output
     for invalid in (key[:10], "../" + key, "missing", ""):
@@ -53,7 +53,7 @@ def test_prepare_commit(pending):
     assert not git(v, "status", "--porcelain").stdout
     assert head(remote) != rev
     assert "archive/promoted" in review.show(key)
-    assert "没有" in review.inbox()
+    assert "Inbox empty" in review.inbox()
     assert "done" in context.build()
 
 
@@ -66,12 +66,12 @@ def test_confirm_and_cancel(pending, target):
     raw = (v / "inbox" / (key + ".md")).read_bytes()
     for answer in ("n", ""):
         out = cli.invoke(app, args, input=answer + "\n")
-        assert out.exit_code == 0 and "取消" in out.output, out.output
+        assert out.exit_code == 0 and "Cancelled" in out.output, out.output
         assert "origin/main" in out.output and "done" in out.output
         assert head(v) == start == head(remote)
         assert not (v / "archive").exists()
     out = cli.invoke(app, args, input="y\n")
-    assert out.exit_code == 0 and "已推送" in out.output, out.output
+    assert out.exit_code == 0 and "Pushed" in out.output, out.output
     assert head(v) == head(remote) != start
     folder = "promoted" if target else "rejected"
     archived = f"archive/{folder}/{key}.md"
@@ -80,7 +80,7 @@ def test_confirm_and_cancel(pending, target):
     if target:
         expected.add(target)
         text = (v / target).read_text()
-        assert all(k in text for k in ("done", "codex", key, "来源", "verify"))
+        assert all(k in text for k in ("done", "codex", key, "Source", "verify"))
         assert "Facts (auto)" not in text and "Facts (auto)" not in out.output
         assert "done" in context.build()
     else:
@@ -89,16 +89,16 @@ def test_confirm_and_cancel(pending, target):
     assert (v / archived).read_bytes() == raw
     assert archived.rsplit("/", 1)[0] in review.show(key)
     after = head(v)
-    assert "已归档" in cli.invoke(app, args, input="y\n").output
+    assert "Already archived" in cli.invoke(app, args, input="y\n").output
     assert head(v) == after
-    assert gitsync.sync() == "已同步"
+    assert gitsync.sync() == "Synced"
 
 
 def test_wrong_targets(pending):
     v, _, _, key = pending
     for dest in ("", "INDEX.md", ".git/config", "/tmp/bad", "projects/beta.md",
                  "projects/../profile.md", "archive/x.md", "../profile.md"):
-        with pytest.raises(ValueError, match="仅可"):
+        with pytest.raises(ValueError, match="Choose"):
             review.decide(key, dest, False, lambda *_: pytest.fail())
     assert not git(v, "status", "--porcelain").stdout
 
@@ -107,7 +107,7 @@ def test_only_local(pending):
     v, remote, _, key = pending
     before = head(remote)
     result = CliRunner().invoke(app, ["reject", key, "--local"], input="y\n")
-    assert result.exit_code == 0 and "未推送" in result.output
+    assert result.exit_code == 0 and "No push" in result.output
     assert head(v) != before
     with pytest.raises(ValueError):
         gitsync.sync()
@@ -118,7 +118,7 @@ def test_no_remote(pending):
     v, remote, _, key = pending
     git(v, "remote", "remove", "origin")
     result = CliRunner().invoke(app, ["reject", key], input="y\n")
-    assert result.exit_code == 0 and "未推送" in result.output
+    assert result.exit_code == 0 and "No push" in result.output
     assert head(v) != head(remote)
 
 
@@ -163,14 +163,14 @@ def test_second_device_rejects_during_preview(pending, monkeypatch):
     def concurrent(*_):
         with monkeypatch.context() as ctx:
             ctx.setattr(config, "vault", lambda: other)
-            assert "已推送" in review.decide(key, None, False, approve)
+            assert "Pushed" in review.decide(key, None, False, approve)
         return True
 
-    with pytest.raises(ValueError, match="不一致"):
+    with pytest.raises(ValueError, match="differ"):
         review.decide(key, "profile.md", False, concurrent)
     assert head(v) == start
     assert head(remote) == head(other) != start
-    assert gitsync.sync() == "已同步"
+    assert gitsync.sync() == "Synced"
     assert "archive/rejected" in review.show(key)
     assert "done" not in context.build(now=NOW)
 
@@ -182,7 +182,7 @@ def test_no_auto_push_after_push_failure(pending, monkeypatch):
     with monkeypatch.context() as ctx:
         ctx.setattr(gitsync, "network", lambda root, *args:
                     None if args[0] == "push" else network(root, *args))
-        with pytest.raises(ValueError, match="推送未确认"):
+        with pytest.raises(ValueError, match="Push unconfirmed"):
             review.decide(key, "profile.md", False, approve)
     assert head(v) != old and head(remote) == old
     assert "archive/promoted" in review.show(key)
@@ -195,7 +195,7 @@ def test_offline_before_commit(pending):
     v, remote, _, key = pending
     start = head(v)
     remote.rename(remote.with_name("offline.git"))
-    with pytest.raises(ValueError, match="未提交"):
+    with pytest.raises(ValueError, match="before commit"):
         review.decide(key, "profile.md", False, approve)
     assert head(v) == start and "inbox" in review.show(key)
 
@@ -206,9 +206,9 @@ def test_replayed_outbox(pending):
     after = head(v)
     out = p / ".mem/outbox/handoff.md"
     out.write_text(RAW)
-    assert "未重复入库" in ingest.ingest("codex", NOW)
+    assert "Duplicate skipped" in ingest.ingest("codex", NOW)
     assert not out.exists() and head(v) == head(remote) == after
-    assert "没有" in review.inbox()
+    assert "Inbox empty" in review.inbox()
 
 
 def test_failed_commit_preserves_checkout(pending, monkeypatch):
@@ -261,7 +261,7 @@ def test_unpublished_changes_not_pushed(pending):
     before = head(remote)
     (v / "profile.md").write_text("private notes")
     git(v, "commit", "-qam", "not reviewed")
-    with pytest.raises(ValueError, match="不一致"):
+    with pytest.raises(ValueError, match="differ"):
         review.decide(key, None, False, approve)
     assert head(remote) == before
 
@@ -271,9 +271,9 @@ def test_append_two_and_promote_proposal(pending):
     proposal = add(p, RAW.replace("unverified", "proposed").replace("done", "long term"))
     assert "long term" not in context.build(now=NOW)
     for item in (key, proposal):
-        assert "已推送" in review.decide(item, "projects/alpha.md", False, approve)
+        assert "Pushed" in review.decide(item, "projects/alpha.md", False, approve)
     text = (v / "projects/alpha.md").read_text()
-    assert text.count("来源") == 2 and text.index(key) < text.index(proposal)
+    assert text.count("Source") == 2 and text.index(key) < text.index(proposal)
     assert "long term" in context.build(now=NOW)
     assert "Facts (auto)" not in context.build(now=NOW)
     assert head(remote) == head(v)
@@ -283,7 +283,7 @@ def test_prevent_duplicate_provenance(pending):
     v, remote, p, key = pending
     (v / "profile.md").write_text("source " + key)
     git(v, "commit", "-qam", "already promoted")
-    with pytest.raises(ValueError, match="来源已写入"):
+    with pytest.raises(ValueError, match="Source already promoted"):
         review.decide(key, "profile.md", True, approve)
 
 
@@ -291,5 +291,5 @@ def test_fake_terminal_prompt_blocked(pending):
     v, _, _, key = pending
     path = v / "inbox" / f"{key}.md"
     path.write_text(path.read_text() + "\x1b[2J")
-    with pytest.raises(ValueError, match="控制字符"):
+    with pytest.raises(ValueError, match="control characters"):
         review.show(key)

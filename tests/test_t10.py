@@ -71,9 +71,9 @@ def test_mac_setup(tmp_path, mode):
     (tools/"gh").write_text('''#!/bin/bash
 if [[ "$1" == --version || "$1" == auth ]]; then exit 0; fi
 if [[ "$1 $2" == 'api user' ]]; then
-    if [[ "$MODE" == wrong_owner ]]; then echo no; else echo M0n4GPT; fi
-elif [[ "$1 $2" == 'api repos/M0n4GPT/agent-memory' ]]; then
-    if [[ "$MODE" == public ]]; then echo invalid; else echo M0n4GPT/agent-memory; fi
+    if [[ "$MODE" == wrong_owner ]]; then echo no; else echo example; fi
+elif [[ "$1 $2" == 'api repos/example/agent-memory' ]]; then
+    if [[ "$MODE" == public ]]; then echo invalid; else echo example/agent-memory; fi
 else exit 88; fi
 ''')
     for f in tools.iterdir():
@@ -84,12 +84,12 @@ else exit 88; fi
     stage = tmp_path / "pack"
     scripts = stage/"scripts"
     scripts.mkdir(parents=True)
-    for name in ("pyproject.toml", "uv.lock"):
+    for name in ("pyproject.toml", "uv.lock", "README.md"):
         shutil.copy(ROOT/name, stage/name)
     shutil.copytree(ROOT/"src", stage/"src")
     launcher = scripts/"Mem-Mac.command"
     launcher.write_text((ROOT/"scripts/Mem-Mac.command").read_text().replace("/opt/homebrew/bin:/usr/local/bin:", ""))
-    (scripts/"t10_setup.sh").write_text((ROOT/"scripts/t10_setup.sh").read_text().replace("https://github.com/M0n4GPT/agent-memory.git", str(repo)))
+    (scripts/"t10_setup.sh").write_text((ROOT/"scripts/t10_setup.sh").read_text().replace("https://github.com/$account/agent-memory.git", str(repo)))
     base = tmp_path/"MemPersonal"
     if mode == "exists":
         base.mkdir()

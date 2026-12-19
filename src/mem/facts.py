@@ -11,17 +11,17 @@ def info(root, *args):
 def collect(root):
     inside = info(root, "rev-parse", "--is-inside-work-tree").stdout.strip()
     if inside != "true":
-        return None, "unknown", "非 Git 项目，无法采集"
+        return None, "unknown", "Git facts unavailable outside a repository"
     head = info(root, "rev-parse", "--verify", "HEAD").stdout.strip() or None
     branch = info(root, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip() or "detached HEAD"
     status = info(root, "status", "--porcelain", "--no-renames", "-uall", "--",
                   ".", ":(exclude).mem", ":(exclude).mem.toml")
     log = info(root, "log", "-5", "--no-show-signature", "--format=%h %s") if head else None
     facts = {
-        "HEAD": head or "空仓库",
+        "HEAD": head or "Empty repository",
         "branch": branch,
         "shallow": info(root, "rev-parse", "--is-shallow-repository").stdout.strip(),
-        "changes": status.stdout.splitlines() if not status.returncode else "不可用",
+        "changes": status.stdout.splitlines() if not status.returncode else "Unavailable",
         "recent": log.stdout.splitlines() if log and not log.returncode else [],
     }
     return head, branch, json.dumps(facts, ensure_ascii=False, indent=2)
@@ -29,16 +29,16 @@ def collect(root):
 
 def compare(root, old):
     if not old:
-        return "无交接 HEAD"
+        return "Missing handoff HEAD"
     current = info(root, "rev-parse", "--verify", "HEAD").stdout.strip()
     if old == current:
-        return "HEAD 一致"
+        return "HEAD matches"
     if not current or info(root, "cat-file", "-e", f"{old}^{{commit}}").returncode:
-        return "提交缺失或浅克隆，无法比较"
+        return "Commit missing or shallow clone. Cannot compare"
     if not info(root, "merge-base", "--is-ancestor", old, current).returncode:
         count = info(root, "rev-list", "--count", f"{old}..{current}").stdout.strip()
         if count.isdigit():
-            return f"交接后已有 {count} 个新提交"
+            return f"{count} new commit{'' if count == '1' else 's'} since handoff"
     if not info(root, "merge-base", "--is-ancestor", current, old).returncode:
-        return "HEAD 已回退"
-    return "提交已分叉或历史不完整"
+        return "HEAD moved back"
+    return "Divergent or incomplete history"

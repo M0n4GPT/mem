@@ -97,26 +97,26 @@ echo PASS
 """
 
 ERRORS = {
-    "MISSING": "找不到沙箱程序",
-    "LAUNCH": "系统未能启动沙箱",
-    "TIMEOUT": "沙箱启动超时",
-    "POLICY": "系统未接受沙箱规则",
-    "DENIED": "系统拒绝启动沙箱或执行探针",
-    "LOADER": "系统动态库加载失败",
-    "START": "探针未能启动",
-    "ABORT": "启动进程异常中止",
-    "NATIVE": "沙箱内的系统程序未能正常退出",
-    "BASH": "系统 Bash 未返回首个检查标记",
-    "CODEX": "隔离环境内无法执行 Codex",
-    "WORK": "无法写入临时工作目录",
-    "AUTH": "无法写入专用授权目录",
-    "SHELL": "无法建立子进程或读取自检文件",
-    "ENV": "检测到继承的凭据环境变量",
-    "VAULT": "沙箱内可读取记忆库",
-    "CONFIG": "沙箱内可读取宿主配置",
-    "CREDENTIAL": "沙箱内可读取宿主凭据路径",
-    "PROJECT": "沙箱内可读取项目绑定",
-    "VERIFY": "未能核对自检结果",
+    "MISSING": "Sandbox executable missing",
+    "LAUNCH": "Could not start sandbox",
+    "TIMEOUT": "Sandbox startup timed out",
+    "POLICY": "System rejected sandbox rules",
+    "DENIED": "System blocked sandbox startup or probe",
+    "LOADER": "System library failed to load",
+    "START": "Probe did not start",
+    "ABORT": "Startup process aborted",
+    "NATIVE": "System program failed inside sandbox",
+    "BASH": "System Bash did not return the first marker",
+    "CODEX": "Cannot execute inside the sandbox · Codex",
+    "WORK": "Cannot write to temporary workspace",
+    "AUTH": "Cannot write to dedicated auth folder",
+    "SHELL": "Cannot start a child process or read the test file",
+    "ENV": "Inherited credential variable detected",
+    "VAULT": "Sandbox can read the vault",
+    "CONFIG": "Sandbox can read host settings",
+    "CREDENTIAL": "Sandbox can read host credentials",
+    "PROJECT": "Sandbox can read the project link",
+    "VERIFY": "Could not verify probe output",
 }
 
 
@@ -133,7 +133,7 @@ def failure(code, status=None, line=None, *, phase=None):
                 pass
     if line is not None:
         detail += f" line={line}"
-    return ValueError(f"进程隔离未通过，已停止（{detail}）")
+    return ValueError(f"Process isolation failed. Stopped ({detail})")
 
 
 def startup_failure(result, phase=None):
@@ -158,7 +158,7 @@ def command(exe, work, auth):
                 "-D", f"AUTH={auth}", "-p", MAC_PROFILE]
         return args, str(exe), work, auth
     if sys.platform != "linux":
-        raise ValueError("当前平台没有受支持的隔离方式")
+        raise ValueError("No supported isolation on this platform")
     args = ["/usr/bin/bwrap", "--die-with-parent", "--unshare-all", "--share-net",
             "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
     for path in ("/usr/bin", "/usr/lib", "/usr/lib64", "/usr/share/terminfo",
@@ -217,7 +217,7 @@ class Sandbox:
               (".gitconfig", ".git-credentials", ".config/gh/hosts.yml", ".ssh/id_ed25519")),
         ]
         if not all(path.is_file() for _, path in protected[:3]):
-            raise ValueError("无法验证隔离，缺少 vault 索引、配置或绑定")
+            raise ValueError("Cannot verify isolation without vault index, configuration and link")
         self.check(protected)
 
     def _run_probe(self, args, phase):
@@ -274,21 +274,21 @@ def isolated(exe):
     from . import config
     auth = config.directory(config.config_file().parent / "codex-home").resolve()
     if auth.stat().st_mode & 0o077:
-        raise ValueError("专用 codex-home 目录权限应为 0700")
+        raise ValueError("Set dedicated codex-home permissions to 0700")
     with tempfile.TemporaryDirectory(prefix="mem-run-") as tmp:
         work = Path(tmp).resolve()
         for root in (config.vault(), config.project_root()):
             if any(root.is_relative_to(p) for p in ("/bin", "/usr/bin", "/usr/lib", "/lib",
                                                     "/System", "/etc", "/private/etc", "/dev",
                                                     "/usr/share", "/lib64", "/usr/lib64")):
-                raise ValueError("拒绝共享系统路径下的项目或 vault")
+                raise ValueError("Keep projects and vaults outside shared system paths")
             for path in (exe, auth, work):
                 if path.is_relative_to(root) or root.is_relative_to(path):
-                    raise ValueError("程序、临时目录及专用登录目录需与项目和 vault 分离")
+                    raise ValueError("Keep programs, temporary folders and dedicated login separate from project and vault")
         box = Sandbox(exe, work, auth)
         if os.environ.get("MEM_T9_SYSTEM_CA") == "1":
             if not system_ca_available():
-                raise ValueError("无法验证 macOS 系统证书文件")
+                raise ValueError("Cannot verify macOS system certificate file")
             box.env["CODEX_CA_CERTIFICATE"] = str(SYSTEM_CA)
         box.probe()
         yield box

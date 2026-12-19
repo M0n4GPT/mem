@@ -23,13 +23,13 @@ def test_offline(setup):
     v, remote, _ = setup
     with pytest.raises(ValueError):
         gs.sync()
-    assert gs.sync(True) == "已同步"
+    assert gs.sync(True) == "Synced"
     down = remote.rename(remote.with_name("offline"))
     name = add(v)
     assert gs.sync() == gs.LOCAL
     assert not git(v, "status", "--porcelain").stdout
     down.rename(remote)
-    assert gs.sync() == "已同步"
+    assert gs.sync() == "Synced"
     assert git(remote, "show", f"main:{name}").stdout == "data"
 
 
@@ -62,7 +62,7 @@ def test_race(setup, monkeypatch):
             calls.append(1)
         return net(root, *args)
     monkeypatch.setattr(gs, "network", race)
-    assert gs.sync() == "已同步"
+    assert gs.sync() == "Synced"
     assert len(calls) == 2
     assert all((v / name).exists() for name in (a, b))
 
@@ -73,9 +73,9 @@ def test_conflict(setup):
     add(v)
     add(other, content="different")
     gs.sync_locked(other)
-    with pytest.raises(ValueError, match="冲突"):
+    with pytest.raises(ValueError, match="Rebase conflict"):
         gs.sync()
-    with pytest.raises(ValueError, match="未完成"):
+    with pytest.raises(ValueError, match="Finish the merge"):
         gs.sync()
 
 
@@ -91,7 +91,7 @@ def test_limit(setup, monkeypatch):
             return subprocess.CompletedProcess(args, 1, "", "non-fast-forward")
         return net(root, *args)
     monkeypatch.setattr(gs, "network", busy)
-    with pytest.raises(ValueError, match="3 次"):
+    with pytest.raises(ValueError, match="three retries"):
         gs.sync()
     assert len(calls) == 4
 
@@ -121,5 +121,5 @@ def test_two_clones_receive(setup):
     other = clone(v, remote)
     name = add(v)
     gs.sync()
-    assert gs.sync_locked(other) == "已同步"
+    assert gs.sync_locked(other) == "Synced"
     assert (other/name).read_text() == "data"

@@ -11,13 +11,13 @@ from mem.cli import app
 
 REPLY = """# mem-handoff alpha
 ## Completed
-整理了本地合成样本。
+Prepared synthetic samples.
 ## Pending
-复核结果
+Review results
 ## Decisions (with reasons)
-只使用本地仓库以隔离数据
+Use a local repository for isolation
 ## Next step
-校验样本 ID test-785
+Verify sample ID test-785
 # end mem-handoff"""
 FAKE = """#!/bin/sh
 set -eu
@@ -41,7 +41,7 @@ case "$prompt" in
   *EMPTY*) exit 0 ;;
   *NONE*) echo NO_HANDOFF > "$7"; exit ;;
   *PLAIN*) echo unstructured > "$7"; exit ;;
-  *SECRET*) echo ghp_012345678901234567890123456789 > "$7"; exit ;;
+  *SECRET*) echo ghp_'012345678901234567890123456789' > "$7"; exit ;;
   *SECOND*) case "$prompt" in *test-785*"Facts (auto)"*) ;; *) exit 81;; esac ;;
   *PROFILE*) case "$prompt" in *test-785*) exit 82;; *"[profile]"*) echo ok > "$7"; exit;; *) exit 83;; esac ;;
   *CLEAN*) case "$prompt" in *mem-data*) exit 84;; *) echo ok > "$7"; exit;; esac ;;
@@ -83,7 +83,7 @@ def test_relay(fake, setup):
     before = config.git(remote, "rev-parse", "main:profile.md").stdout
     for task in ("FIRST", "SECOND"):
         r = batch(fake, task)
-        assert r.exit_code == 0 and "已同步" in r.output and "inbox/" in r.output, r.output
+        assert r.exit_code == 0 and "Synced" in r.output and "inbox/" in r.output, r.output
     assert "test-785" in context.build()
     assert len(list((v / "inbox").iterdir())) == 2
     assert config.git(remote, "rev-parse", "main:profile.md").stdout == before
@@ -93,7 +93,7 @@ def test_relay(fake, setup):
 
 @pytest.mark.parametrize("task,code,notice", [
     ("EMPTY", 0, "mem handoff --manual"), ("NONE", 0, "mem handoff --manual"),
-    ("UNAUTHORIZED", 1, "401 授权失败"), ("FAIL", 17, "未自动入库"), ("PLAIN", 1, "交接标识"), ("SECRET", 1, "疑似凭据")])
+    ("UNAUTHORIZED", 1, "401 authentication failed"), ("FAIL", 17, "Nothing saved"), ("PLAIN", 1, "Handoff identifier"), ("SECRET", 1, "Possible credential")])
 def test_failures(fake, setup, task, code, notice):
     r = batch(fake, task)
     assert r.exit_code == code and notice in r.output, r.output
@@ -105,7 +105,7 @@ def test_modes(fake, setup, monkeypatch):
     assert batch(fake, "FIRST").exit_code == 0
     assert batch(fake, "PROFILE", "--profile").exit_code == 0
     assert fake.invoke(app, ["run", "codex"]).exit_code == 1
-    assert "补录" in fake.invoke(app, ["run", "codex", "--allow-argv"]).output
+    assert "--manual" in fake.invoke(app, ["run", "codex", "--allow-argv"]).output
     assert fake.invoke(app, ["run", "gemini", "--clean"]).exit_code == 1
     monkeypatch.setattr(gitsync, "sync", lambda: pytest.fail("unexpected sync"))
     assert batch(fake, "CLEAN", "--clean").exit_code == 0
@@ -116,8 +116,8 @@ def test_modes(fake, setup, monkeypatch):
 
 def test_lock_and_stale_outbox(fake, setup):
     with session.checkout():
-        assert "已有会话" in batch(fake, "FIRST").output
-        assert "已有会话" in fake.invoke(app, ["ingest", "--author", "codex"]).output
+        assert "Another session" in batch(fake, "FIRST").output
+        assert "Another session" in fake.invoke(app, ["ingest", "--author", "codex"]).output
     out = setup[2] / ".mem/outbox/handoff.md"
     out.write_text("keep")
     assert "mem ingest" in batch(fake, "FIRST").output
@@ -133,7 +133,7 @@ def test_link_safety(fake, setup):
 
 def test_offline(fake, setup):
     setup[1].rename(setup[1].with_name("offline"))
-    assert "已保存到本地" in batch(fake, "FIRST").output
+    assert "Saved locally" in batch(fake, "FIRST").output
     assert "test-785" in context.build()
 
 
@@ -148,7 +148,7 @@ def test_doctor(fake, tmp_path):
 def test_sandbox_fails_closed(cli, monkeypatch):
     monkeypatch.setattr(isolation, "command", lambda e, w, a: ([], str(e), w, a))
     r = batch(cli, "FIRST")
-    assert r.exit_code == 1 and "隔离未通过" in r.output
+    assert r.exit_code == 1 and "isolation failed" in r.output
 
 
 def test_real_isolation(cli, setup, tmp_path):
@@ -188,7 +188,7 @@ def test_app(setup, tmp_path):
     assert not list((setup[0] / "inbox").iterdir())
     reply.write_text(REPLY)
     r = cli.invoke(app, ["import", str(reply), "--author", "chatgpt"])
-    assert r.exit_code == 0 and "已同步" in r.output
+    assert r.exit_code == 0 and "Synced" in r.output
     history = exchange.export_context()
     assert all(key in history for key in ("test-785", "chatgpt | unverified", "Facts (auto)"))
 

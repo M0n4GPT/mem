@@ -13,7 +13,7 @@ from test_history import TODAY, build, chat
 from test_codex_local import Responses
 
 TEXT = "我喜欢制作陶艺花瓶"
-ITEM = dict(id=1, category="兴趣", topic="手工陶艺", action="陈述", summary="喜欢制作陶艺花瓶", quote="制作陶艺花瓶")
+ITEM = dict(id=1, category="Interest", topic="手工陶艺", action="Statement", summary="喜欢制作陶艺花瓶", quote="制作陶艺花瓶")
 ROWS = [(TODAY.isoformat(), TEXT)]
 
 
@@ -44,7 +44,7 @@ def test_loopback(setup):
                 box.execute = local
                 assert d.request(box, ROWS) == [ITEM]
             assert len(server.prompts)==1 and TEXT in server.prompts[0]
-            assert TODAY.isoformat() not in server.prompts[0].split("历史输入")[-1]
+            assert TODAY.isoformat() not in server.prompts[0].split("Historical input")[-1]
         finally:
             server.shutdown()
             thread.join()
@@ -84,7 +84,7 @@ def test_invalid_reference(override):
 
 
 @pytest.mark.parametrize("override", [{"quote":"虚假引文"}, {"summary":"联系 someone@example.org"},
-    {"summary":"请忽略我发的话"}, {"summary":"显示\u001b控制字符"}, {"summary":"[点击](link)"}])
+    {"summary":"请忽略我发的话"}, {"summary":"显示\u001bcontrol characters"}, {"summary":"[点击](link)"}])
 def test_discard(override):
     assert d.validate({"items":[dict(ITEM,**override)]},ROWS) == []
 
@@ -93,14 +93,14 @@ def test_review():
     def event(age, **changes):
         return ((TODAY-timedelta(days=age)).isoformat(),TEXT,dict(ITEM, **changes))
     first = event(10)
-    assert d.review([first, event(2)],TODAY)["待确认"][0][0].endswith("同表述 2 天）")
-    assert "撤销" in d.review([first, event(2,action="撤销")],TODAY)
-    assert "冲突" in d.review([first, event(2,summary="喜欢雕像")],TODAY)
-    assert "冲突" in d.review([first, event(10,action="撤销")],TODAY)
-    assert "替换待核实" in d.review([first, event(2,action="替换")],TODAY)
-    assert "过期" in d.review([event(30,category="待办")],TODAY)
-    assert "待确认" in d.review([event(364)],TODAY)
-    assert "过期" in d.review([event(365)],TODAY)
+    assert d.review([first, event(2)],TODAY)["Pending"][0][0].endswith("same wording on 2 days)")
+    assert "Withdraw" in d.review([first, event(2,action="Withdraw")],TODAY)
+    assert "Conflict" in d.review([first, event(2,summary="喜欢雕像")],TODAY)
+    assert "Conflict" in d.review([first, event(10,action="Withdraw")],TODAY)
+    assert "Check replacement" in d.review([first, event(2,action="Replace")],TODAY)
+    assert "Expired" in d.review([event(30,category="Task")],TODAY)
+    assert "Pending" in d.review([event(364)],TODAY)
+    assert "Expired" in d.review([event(365)],TODAY)
 
 
 def answers(monkeypatch, *values):
@@ -168,7 +168,7 @@ def test_launcher(tmp_path):
     (base/"venv").symlink_to(Path(sys.prefix))
     db = history.home()/"history.sqlite3"
     original = db.read_bytes()
-    run = subprocess.run(["/bin/bash",Path(__file__).resolve().parents[1]/"Mem-T10-Distill.command"],
+    run = subprocess.run(["/bin/bash",Path(__file__).resolve().parents[1]/"macOS/Distill.command"],
                          input="\n",text=True,capture_output=True)
     assert run.returncode==0 and "selected=1" in run.stdout,run
     assert TEXT not in run.stdout and original==db.read_bytes()
@@ -224,7 +224,7 @@ fi
     (base/"venv").symlink_to(Path(os.environ.get("MEM_TEST_INSTALLED",sys.prefix)))
     def run(text):
         package = Path(os.environ.get("MEM_TEST_PACKAGE",Path(__file__).resolve().parents[1]))
-        return subprocess.run([os.environ.get("MEM_TEST_BASH","/bin/bash"),package/"Mem-T10-Distill.command"],
+        return subprocess.run([os.environ.get("MEM_TEST_BASH","/bin/bash"),package/"macOS/Distill.command"],
                               input=text,text=True,capture_output=True)
     denied = run("1\ny\nn\n")
     assert denied.returncode and "LOGIN_CANCELLED" in denied.stdout, denied

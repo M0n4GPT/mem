@@ -27,12 +27,12 @@ def app_reply(attachment):
 
 
 def respond(prompt):
-    if "本次任务如下" not in prompt:
+    if "Current task" not in prompt:
         raise ValueError("No task")
-    if "逐字填入以下四行" in prompt:
-        fields = prompt.split("不要使用代码围栏。\n")[1].splitlines()[:4]
+    if "Copy these four lines" in prompt:
+        fields = prompt.split("No commentary or code fences.\n")[1].splitlines()[:4]
     else:
-        assert "提交缺失或浅克隆，无法比较" in prompt
+        assert "Commit missing or shallow clone. Cannot compare" in prompt
         fields = extract(prompt, "chatgpt")
     return t9.handoff(fields)
 
@@ -51,7 +51,7 @@ def test_two_devices_markdown(tmp_path, monkeypatch):
         history = original(self, "export")
         sent.append(task)
         assert relay.challenge not in task and relay.b.head not in task
-        result = respond(history + "\n本次任务如下。\n" + task)
+        result = respond(history + "\nCurrent task\n" + task)
         f = self.home / f"answer-{len(sent)}.md"
         f.write_text(result)
         return original(self, "import", f, "--author", "codex")
@@ -69,7 +69,7 @@ def test_two_devices_markdown(tmp_path, monkeypatch):
     relay.finish()
     assert len(sent) == 2
     (relay.a.repo / "profile.md").write_text("changed")
-    with pytest.raises(ValueError, match="工作区"):
+    with pytest.raises(ValueError, match="working tree"):
         relay.audit()
 
 
@@ -86,7 +86,7 @@ def test_two_devices_real_codex(tmp_path):
         def handler(data):
             messages = json.loads(data)
             prompt = next(block["text"] for m in messages if m.get("role") == "user"
-                          for block in m["content"] if "本次任务如下" in block.get("text", ""))
+                          for block in m["content"] if "Current task" in block.get("text", ""))
             return respond(prompt)
 
         server.respond = handler
@@ -132,4 +132,4 @@ def test_cancel_before_login(tmp_path, monkeypatch):
     monkeypatch.setattr(t9.subprocess, "run", lambda *a, **kw: pytest.fail("unexpected login"))
     monkeypatch.setattr("builtins.input", lambda *_: "n")
     assert t9.main() == 2
-    assert "取消" in report.read_text()
+    assert "cancelled" in report.read_text()

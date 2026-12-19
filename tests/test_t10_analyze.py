@@ -42,7 +42,7 @@ def test_repeated_signal_does_not_count_as_many_notes():
 
 
 def test_cues_and_age():
-    a = chat("我主要使用 macOS。\n我喜欢跑步。"+"背景"*50,
+    a = chat("我主要使用 macOS。\n我喜欢跑步。"+"Background"*50,
              "请翻译。以后用简体中文回答。","我习惯用这个吗？","我不再用旧版。",
              "如果你同意。我的目标是学习。","我计划旅行。")
     branch = chat("我喜欢备选分支")
@@ -60,7 +60,7 @@ def test_cues_and_age():
 def test_standalone_only_fixed_counts(tmp_path):
     root = Path(__file__).resolve().parents[1]
     def run(mode, answer=""):
-        return subprocess.run([os.getenv("MEM_TEST_BASH","bash"), root/f"Mem-T10-{mode}.command"],
+        return subprocess.run([os.getenv("MEM_TEST_BASH","bash"), root/f"macOS/{mode}.command"],
                               text=True, capture_output=True, input=answer+"\n", timeout=15)
     assert run("Analyze").stdout.strip() == "T10-STATS ERROR=CHECK_INDEX"
     assert not history.home().exists()

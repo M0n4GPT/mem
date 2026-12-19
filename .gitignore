@@ -7,3 +7,20 @@ dist/
 .mem.toml
 
 /scripts/mem-result-*
+
+# Private exports, credentials and local vaults
+.env
+.env.*
+*.log
+*.sqlite*
+*.db
+*.zip
+*.jsonl
+conversations*.json
+chat.html
+auth.json
+MemPersonal/
+MemLocal/
+agent-memory/
+imports/
+inbox/

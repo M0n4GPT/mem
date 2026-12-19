@@ -99,18 +99,18 @@ def main():
     if "--search" in sys.argv:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
         from mem import history
-        print("仅本机查询。结果包含历史原文，可能过期或有误，请勿转发。")
+        print("Local search. Historical text can be outdated or inaccurate. Keep it private.")
         try:
-            query = input("请输入关键词 > ").strip()
+            query = input("Search > ").strip()
             if not query:
                 return 0
             print(history.search(query))
             return 0
         except (Exception, KeyboardInterrupt):
-            print("无法检索，请检查本机索引是否已建立和关键词长度。")
+            print("Check that the local index exists and the keyword length is valid.")
             return 1
-    print("T10 本机检查。不会联网、修改原文件或调用模型。")
-    print("请拖入一个导出文件或已解压目录，按回车。仅分享 T10-LOCAL 行，勿分享拖入的路径。")
+    print("Offline inspection. No edits or model calls.")
+    print("Drag an export file or extracted folder here and press Enter. Share only T10-LOCAL counters. Do not share file paths.")
     try:
         path = dragged_path(input("> "))
         summary = inspect(path)
@@ -121,9 +121,9 @@ def main():
                 return 1
             sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
             from mem import history
-            print("将过滤后的用户原话写入本机明文索引，可能含隐私。只处理个人数据，不联网。")
-            print("成功后将替换上次索引。请保留原 ZIP。")
-            if input("确认本机建立索引？[y/N] ").strip().lower() not in ("y", "yes"):
+            print("This creates a local plaintext index of filtered user messages. Use personal data only. No network access.")
+            print("A successful run replaces the previous index. Keep the original ZIP.")
+            if input("Build the local index? [y/N] ").strip().lower() not in ("y", "yes"):
                 return 2
             os.umask(0o077)
             try:
@@ -138,14 +138,14 @@ def main():
                          ("filtered","secrets","duplicates","unique"),
                          ("signals","active","expired","conflicts","weak","replaced")):
                 print("T10-LOCAL " + " ".join(f"{k}={stats[k]}" for k in keys))
-            print("本机索引就绪。未上传任何记录。")
+            print("Local index ready. Nothing uploaded.")
             return 0
     except (EOFError, KeyboardInterrupt):
         return 2
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, NotImplementedError, OverflowError):
         print("T10-LOCAL ERROR=UNREADABLE")
         return 1
-    print("按文件名及文件头粗分，未验证内容，未导入。")
+    print("Estimated from file names and headers. Contents have not been verified or imported.")
     return 0
 
 

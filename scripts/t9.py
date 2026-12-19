@@ -37,16 +37,16 @@ def handoff(values):
 def values_from(body):
     lines = [line.strip() for line in body.splitlines() if line.strip()]
     require(len(lines) == 8 and lines[::2] == ["## " + k for k in FIELDS],
-            "交接正文应有四个标题，每段恰好一行")
+            "Use four headings and exactly one line per section")
     return tuple(lines[1::2])
 
 
 def validate_app(reply, expected):
     lines = reply.strip().splitlines()
     require(len(lines) >= 2 and lines[0] == exchange.header(PROJECT) and lines[-1] == exchange.END,
-            "缺少交接首尾标记。请复制完整 Markdown 原文，不含代码围栏")
+            "Missing handoff markers. Copy the complete Markdown without code fences")
     values = values_from("\n".join(lines[1:-1]))
-    require(values == expected, "App 回复与本轮进度、待办、来源 HEAD 或下一步不匹配，未导入")
+    require(values == expected, "Progress, pending work, source HEAD or next step differs. Import cancelled")
     return handoff(values)
 
 
@@ -74,17 +74,17 @@ class Machine:
     def git(self, cwd, *args):
         p = subprocess.run(["git", *args], env=self.env, cwd=cwd, text=True,
                            capture_output=True, timeout=30)
-        require(not p.returncode, f"合成仓库 Git {args[0]} 失败")
+        require(not p.returncode, f"Synthetic repository Git {args[0]} failed")
         return p.stdout.strip()
 
     def mem(self, *args, task=None):
         p = subprocess.run([MEM, *args], cwd=self.project, env=self.env, input=task,
                            text=True, encoding="utf8", capture_output=True, timeout=390)
         if p.returncode:
-            hints = ("进程隔离未通过", "隔离环境内无法执行", "缺少所需能力", "无法确认 Codex 版本",
-                     "交接标识", "交接结束标记", "交接正文格式", "疑似凭据", "超时", "401",
-                     "403", "429", "网络连接失败", "Codex 退出码", "预算太小", "同步失败")
-            reason = next((s for s in hints if s in p.stderr), "请检查安装、登录和网络")
+            hints = ("Process isolation failed", "Cannot execute inside the sandbox", "Missing required capabilities", "Cannot determine Codex version",
+                     "Handoff identifier", "Handoff end marker", "Handoff body format", "Possible credential", "Timeout", "401",
+                     "403", "429", "Network connection failed", "Codex exit code", "Budget too small", "Sync failed")
+            reason = next((s for s in hints if s in p.stderr), "Check installation, sign-in and network access")
             diagnostic = diagnostics.from_report(p.stderr)
             if diagnostic:
                 reason = diagnostic
@@ -94,7 +94,7 @@ class Machine:
                     r"\b(?:phase=(?:LAUNCHER|RUNTIME|NATIVE|BASH|SH|CODEX)|"
                     r"signal=SIG[A-Z]{2,8}|(?:exit|line)=-?[0-9]{1,4})\b", isolation[0])
                 reason = " ".join([f"ISO-{isolation[1]}", ERRORS[isolation[1]], *details])
-            raise CheckFailed(f"mem {args[0]} 失败（退出码 {p.returncode}，{reason}）")
+            raise CheckFailed(f"mem {args[0]} failed (exit {p.returncode}, {reason})")
         return p.stdout
 
     @property
@@ -145,13 +145,13 @@ done
 
 class Relay:
     def __init__(self, work, executable, client="chatgpt"):
-        require(client in CLIENTS, "不支持的客户端标签")
+        require(client in CLIENTS, "Unsupported client label")
         self.client = client
         self.exe = executable.resolve(strict=True)
         self.a, self.b = Machine(work / "A"), Machine(work / "B")
         self.remote = work / "hub.git"
-        self.first = ("已核对表头-" + token(), "待核时区-" + token(),
-                      "保留日期以便复核-" + token(), "复查第三行-" + token())
+        self.first = ("Checked-header-" + token(), "Check-time-zone-" + token(),
+                      "Keep-date-for-review-" + token(), "Review-row-three-" + token())
         self.challenge = "APP-" + token()
         self.files = []
 
@@ -189,12 +189,12 @@ class Relay:
                 raise CheckFailed(str(exc)) from None
             result = adapters.login_status(box)
             if not result.returncode:
-                raise CheckFailed("空白环境意外显示已登录，已停止")
+                raise CheckFailed("Unexpected login in an empty environment. Stopped")
             lines = (result.stdout + "\n" + result.stderr).strip().splitlines()
             if result.returncode == 1 and [s.strip().lower() for s in lines if s.strip()] == ["not logged in"]:
                 return
             detail = diagnostics.classify(result, prelogin=True)
-            raise CheckFailed("登录前检查未通过，未打开浏览器 · " + detail + access_summary(box))
+            raise CheckFailed("Pre-login check failed before opening a browser · " + detail + access_summary(box))
 
     def network(self, report):
         # Run only before OAuth. The two curl processes receive no login state.
@@ -204,18 +204,18 @@ class Relay:
             state, ws, target = netcheck.native(box)
             report(f"NET-CODEX http={state} ws={ws} ws_target={target}")
             if state == "TLS" and isolation.system_ca_available():
-                print("证书检查失败。仅在设备策略允许时，可为本轮 Codex 补充 macOS 系统证书包。"
-                      "保留 TLS 校验，不修改系统设置。", flush=True)
-                if input("使用系统证书包复测一次？[y/N] ").strip().lower() in ("y", "yes"):
+                print("Certificate check failed. If device policy allows, add the macOS system CA bundle for this session. "
+                      "TLS verification stays enabled. System settings remain unchanged.", flush=True)
+                if input("Retry once with system certificates? [y/N] ").strip().lower() in ("y", "yes"):
                     box.env["CODEX_CA_CERTIFICATE"] = str(isolation.SYSTEM_CA)
                     state, ws, target = netcheck.native(box)
                     report(f"NET-SYSTEM-CA http={state} ws={ws} ws_target={target}")
-                    require(state == "OK", "系统证书包复测未通过，未打开登录页，未请求模型")
+                    require(state == "OK", "System certificate check failed before login or model access")
                     self.a.env["MEM_T9_SYSTEM_CA"] = "1"
             if state in ("UNKNOWN", "PROBE_TIMEOUT", "WARN"):
-                report("T9 · 原生网络检查无确定结论，是否登录由你决定")
+                report("T9 · Network check inconclusive. You can choose whether to sign in")
             elif state != "OK":
-                raise CheckFailed("Codex 网络检查未通过，未打开登录页，未请求模型")
+                raise CheckFailed("Network check failed before login or model access")
 
     def snapshot(self, repo, ref):
         return self.a.git(repo, "ls-tree", "-r", ref, "--", "INDEX.md", "profile.md", "projects")
@@ -223,30 +223,30 @@ class Relay:
     def check_record(self, machine, author, expected):
         files = {p.name for p in (machine.repo / "inbox").glob("*.md")}
         new = files.difference(self.files)
-        require(len(new) == 1 and set(self.files) <= files, "预期恰好一条新交接，请检查是否生成了约定格式")
+        require(len(new) == 1 and set(self.files) <= files, "Expected one new handoff. Check its format")
         name = new.pop()
         post = vault.parse(vault.load_text(machine.repo / "inbox" / name),
                            stored=True, project=PROJECT, author=author)
         body, _, facts = post.content.rpartition("\n" + vault.FACTS + "\n")
-        require(values_from(body) == expected, f"{author} 复述与本轮预期不符")
+        require(values_from(body) == expected, f"Unexpected response from {author}")
         require(post["git_head"] == json.loads(facts)["HEAD"] == machine.head
-                and post["status"] == "unverified", "来源提交或审核状态错误")
+                and post["status"] == "unverified", "Invalid source revision or review status")
         self.files.append(name)
 
     def start(self):
-        task = ("只做合成数据交接，不调用工具。四个标题下依次逐字填入以下四行，每段一行。"
-                "不要解释，不要使用代码围栏。\n" + "\n".join(self.first))
+        task = ("Synthetic handoff only. Use no tools. Copy these four lines verbatim under the four headings, one line each. "
+                "No commentary or code fences.\n" + "\n".join(self.first))
         self.a.mem("run", "codex", "--batch", "-", task=task)
         self.check_record(self.a, "codex", self.first)
         self.b.mem("sync")
         text = self.b.mem("export")
-        require(all(s in text for s in (*self.first, self.a.head, vault.FACTS, "交接后已有 1 个新提交")),
-                "B 未收到 A 的完整记录、事实或 HEAD 提醒")
-        return (text + "\n本轮合成测试。用户说「生成交接」后，每个标题下只填一行。"
-                "Completed 和 Pending 分别逐字复制历史中 codex 的同名字段。"
-                "Decisions (with reasons) 只填该记录 Facts (auto) 中的完整 HEAD。"
-                f"Next step 逐字复制原 Next step，在末尾紧接 /{self.challenge} 。"
-                "不要加空格、句号或代码围栏。\n")
+        require(all(s in text for s in (*self.first, self.a.head, vault.FACTS, "1 new commit since handoff")),
+                "B did not receive the full record, facts or HEAD warning from A")
+        return (text + "\nSynthetic test. When asked to generate a handoff, write one line per heading. "
+                "Copy Completed and Pending verbatim from the codex record. "
+                "For Decisions (with reasons), give only the full HEAD from Facts (auto). "
+                f"Copy Next step verbatim and append /{self.challenge} immediately. "
+                "Add no spaces, periods or code fences.\n")
 
     def receive(self, reply):
         text = validate_app(reply, self.expected)
@@ -256,20 +256,20 @@ class Relay:
         offline = self.remote.rename(self.remote.with_name("offline.git"))
         try:
             result = self.b.mem("import", file, "--author", self.client)
-            require("已保存到本地" in result and self.challenge in self.b.mem("context"),
-                    "离线时未保留 App 交接")
+            require("Saved locally" in result and self.challenge in self.b.mem("context"),
+                    "Offline app handoff was lost")
             self.check_record(self.b, self.client, self.expected)
         finally:
             offline.rename(self.remote)
         self.b.mem("sync")
         require(self.b.git(self.b.repo, "rev-parse", "HEAD") ==
-                self.b.git(self.remote, "rev-parse", "main"), "恢复连接后未补推")
+                self.b.git(self.remote, "rev-parse", "main"), "Push did not resume after reconnecting")
 
     def finish(self):
-        task = (f"只做合成数据交接，不调用工具。仅取作者是 {self.client} 的那一条历史。"
-                "逐字复述它的 Completed、Pending 和 Next step 字段，保留全部后缀。"
-                "Decisions (with reasons) 只填该条 Facts (auto) 中的完整 HEAD，"
-                "不要复制原 Decisions。每段仅一行，不要代码围栏。")
+        task = (f"Synthetic handoff only. Use no tools. Select only the record by {self.client}. "
+                "Copy Completed, Pending and Next step verbatim with every suffix. "
+                "For Decisions (with reasons), use only the full HEAD from Facts (auto). "
+                "Do not copy the original Decisions. Use one line per section without code fences.")
         self.a.mem("run", "codex", "--batch", "-", task=task)
         self.check_record(self.a, "codex", (self.expected[0], self.expected[1],
                                            self.b.head, self.expected[3]))
@@ -279,23 +279,23 @@ class Relay:
     def audit(self):
         head = self.a.git(self.remote, "rev-parse", "main")
         revisions = self.a.git(self.remote, "rev-list", "--reverse", self.base + "..main").splitlines()
-        require(len(revisions) == len(self.files) == 3, "自动提交数量异常")
+        require(len(revisions) == len(self.files) == 3, "Unexpected automatic commit count")
         for rev, name in zip(revisions, self.files, strict=True):
             diff = self.a.git(self.remote, "diff-tree", "-r", "--no-commit-id", "--name-status", rev)
             require(diff == "A\tinbox/" + name and self.snapshot(self.remote, rev) == self.official,
-                    "检测到非预期自动写入")
+                    "Unexpected automatic write")
         for m in (self.a, self.b):
             require(m.git(m.repo, "rev-parse", "HEAD") == head
                     and self.snapshot(m.repo, head) == self.official
                     and not m.git(m.repo, "status", "--porcelain", "-uall")
                     and not m.git(m.project, "status", "--porcelain", "-uall"),
-                    "双端未同步或工作区发生变化")
+                    "Devices differ or the working tree changed")
 
 
 def read_reply(expected):
     import shlex
     while True:
-        print("将回复 .md 文件拖入此处并按回车，或粘贴从 # mem-handoff 到 # end mem-handoff 的全文。输入 q 退出。", flush=True)
+        print("Drag the reply .md file here and press Enter, or paste everything from # mem-handoff to # end mem-handoff. Enter q to quit.", flush=True)
         first = input("> ").strip()
         if first.lower() == "q":
             raise KeyboardInterrupt
@@ -310,27 +310,27 @@ def read_reply(expected):
                 reply = "\n".join(lines)
             else:
                 paths = shlex.split(first)
-                require(len(paths) == 1 and paths[0].lower().endswith(".md"), "需要单个 Markdown 文件")
+                require(len(paths) == 1 and paths[0].lower().endswith(".md"), "Provide one Markdown file")
                 reply = vault.load_text(Path(paths[0]).expanduser())
             return validate_app(reply, expected)
         except (OSError, ValueError):
-            print("未通过，未导入。请检查本轮项目、四个字段、完整 HEAD 和结尾标记后重试。", flush=True)
+            print("Import cancelled. Check the project, four fields, full HEAD and end marker.", flush=True)
 
 
 def exercise(relay, output, report):
-    report("A · 启动第一次 Codex 批处理")
+    report("A · Starting the first Codex batch")
     attachment = relay.start()
     vault.publish(output, attachment)
-    report("A → B · 四段交接、Git 事实和新增提交提醒通过")
-    print(f"请在 {relay.client} 新对话里只上传以下文件，勿发送授权信息。\n{output}", flush=True)
-    print("发送：生成交接。按附件末尾测试要求，提供可下载的 Markdown 原文。", flush=True)
+    report("A → B · Four sections, Git facts and commit warning verified")
+    print(f"In a new {relay.client} conversation, upload only this file. Keep credentials private.\n{output}", flush=True)
+    print("Ask the app to generate a downloadable Markdown handoff following the test instructions at the end of the attachment.", flush=True)
     reply = read_reply(relay.expected)
     relay.receive(reply)
-    report("B · 手工返回的内容匹配，离线保存与恢复补推通过")
-    report("B → A · 启动全新 Codex 批处理")
+    report("B · Reply matched. Offline storage and retry passed")
+    report("B → A · Starting a fresh Codex batch")
     relay.finish()
-    report("B → A · 进度、待办、App 新增标记和来源 HEAD 匹配")
-    report("Git · 两端一致，三次提交均只新增一份 inbox 文件，正式文件未变")
+    report("B → A · Progress, pending work, app marker and source HEAD matched")
+    report("Git · Both sides match. Three inbox additions. Approved files unchanged")
 
 
 def main():
@@ -355,27 +355,27 @@ def main():
             relay.setup()
             (relay.auth / "config.toml").write_text('cli_auth_credentials_store = "file"\n')
             relay.a.mem("doctor")
-            report(f"T9 · 本机隔离探针及 CLI 参数通过，手工中转端 {args.client}")
+            report(f"T9 · Isolation and CLI checks passed. Manual client {args.client}")
             relay.prelogin()
-            report("T9 · 登录前检查通过，沙箱内 Codex 正确识别空白登录状态")
+            report("T9 · Pre-login check passed. Sandboxed Codex recognized a signed-out environment")
             if sys.platform == "darwin":
-                print("将使用临时空白配置检查 OpenAI 服务连接。系统 curl 在沙箱外和沙箱内各发一次"
-                      "匿名 HTTPS 请求，Codex 在沙箱内检查 HTTP 和 WebSocket。不提交提示词。", flush=True)
-                if input("继续网络检查？[y/N] ").strip().lower() not in ("y", "yes"):
+                print("Checking OpenAI with a temporary profile. System curl sends one anonymous HTTPS request inside and one outside the sandbox. "
+                      "Codex checks HTTP and WebSocket inside the sandbox. No prompts sent.", flush=True)
+                if input("Continue network checks? [y/N] ").strip().lower() not in ("y", "yes"):
                     raise KeyboardInterrupt
                 relay.network(report)
-            print("需要在官方页面临时登录 Codex，程序正常退出时清理临时授权目录。"
-                  "只在许可设备运行，最多发起两次真实批处理，可能消耗额度。", flush=True)
-            if input("同意继续？[y/N] ").strip().lower() not in ("y", "yes"):
+            print("Sign in temporarily on the official Codex page. Normal exit removes the temporary auth folder. "
+                  "Use only an authorized device. Up to two live sessions may consume quota.", flush=True)
+            if input("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
                 raise KeyboardInterrupt
-            print("请勿转发登录地址或验证码。排障只需发送 mem-result 摘要。", flush=True)
+            print("Keep login links and codes private. Share only the redacted report.", flush=True)
             # Login is interactive and has its own temporary HOME. No tokens enter the report.
             login = subprocess.run([relay.exe, "login"], cwd=relay.a.home,
                                    env=dict(relay.a.env, CODEX_HOME=str(relay.auth)), timeout=300)
-            require(not login.returncode, "本机临时登录失败")
+            require(not login.returncode, "Temporary sign-in failed")
             stored = (relay.auth / "auth.json").is_file()
-            report("T9 · 本机临时登录完成，专用授权文件" + ("已生成" if stored else "未发现")
-                   + "，正在隔离环境内检查授权可见性")
+            report("T9 · Temporary sign-in complete. Auth file " + ("created" if stored else "missing")
+                   + ". Checking sandbox access")
             try:
                 relay.a.mem("doctor", "--login")
             except CheckFailed as exc:
@@ -384,19 +384,19 @@ def main():
                 with tempfile.TemporaryDirectory(dir=relay.a.env["TMPDIR"]) as work:
                     box = Sandbox(relay.exe, Path(work).resolve(), relay.auth)
                     raise CheckFailed(str(exc) + access_summary(box)) from None
-            report("T9 · 隔离环境下的 Codex 已识别登录状态，尚未验证模型服务")
+            report("T9 · Codex sees the login in the sandbox. Model access remains untested")
             output = args.report.with_name(args.report.name + "-app.md")
             exercise(relay, output, report)
-            report("T9 · Codex 双会话与手工 App 文件链路通过。工具未验证回复者身份。")
+            report("T9 · Two Codex sessions and manual file transfer passed. Sender identity was not verified.")
     except (KeyboardInterrupt, EOFError):
-        report("T9 已取消，未完成验收")
+        report("T9 cancelled before completion")
         return 2
     except subprocess.TimeoutExpired:
-        report("T9 超时，未完成验收")
+        report("T9 timed out")
         return 1
     except (OSError, ValueError, KeyError) as exc:
         # Only report our own classified failures; never include CLI output or user paths.
-        report("T9 未完成 · " + (str(exc) if isinstance(exc, CheckFailed) else type(exc).__name__))
+        report("T9 incomplete · " + (str(exc) if isinstance(exc, CheckFailed) else type(exc).__name__))
         return 1
     return 0
 

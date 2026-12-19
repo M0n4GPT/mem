@@ -92,7 +92,7 @@ def test_before_oauth(tmp_path, monkeypatch, status, consent, retry, stop):
     monkeypatch.setattr(isolation, "system_ca_available", lambda: True)
     monkeypatch.setattr("builtins.input", ask)
     if stop:
-        with pytest.raises(t9.CheckFailed, match="未打开登录页"):
+        with pytest.raises(t9.CheckFailed, match="before login"):
             relay.network(report.append)
     else:
         relay.network(report.append)
@@ -166,7 +166,7 @@ if [[ "$4" = --network ]]; then
   echo "private fake output"
   echo "NET-HTTPS host=HTTP405 sandbox=DNS"
 else
-  echo "T9 离线隔离自检通过"
+  echo "T9 offline isolation passed"
 fi
 """)
     for stub in bins.iterdir():
@@ -194,7 +194,7 @@ def test_only_fixed_system_ca_enters_sandbox(setup, tmp_path, monkeypatch):
         assert "CODEX_CA_CERTIFICATE" not in box.env and "HTTPS_PROXY" not in box.env
     monkeypatch.setenv("MEM_T9_SYSTEM_CA", "1")
     monkeypatch.setattr(isolation, "system_ca_available", lambda: False)
-    with pytest.raises(ValueError, match="系统证书"):
+    with pytest.raises(ValueError, match="system certificate"):
         with isolation.isolated(exe):
             pytest.fail("unexpected launch")
     monkeypatch.setattr(isolation, "system_ca_available", lambda: True)

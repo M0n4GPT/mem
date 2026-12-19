@@ -27,25 +27,25 @@ def summary(counts, plan):
     stats("T104-ROUTE", plan.counts, "other format control sensitive instruction preview")
     stats("T105-USER", plan.user_routes, "other format control sensitive instruction preview")
     stats("T104-PLAN", plan.counts, "user assistant parts chars")
-    print(f"T104-COST batches={len(plan.batches)} · 仅为会话数估算，不含重试。")
+    print(f"T104-COST batches={len(plan.batches)} · Estimated sessions excluding retries.")
 
 
 def create():
-    print("T10.4 · 本机完整归档。不会调用模型、登录或推送。请拖入原始 ChatGPT ZIP。")
+    print("Drag the original ChatGPT ZIP here. Archiving runs locally without login, models or uploads.")
     path = dragged_path(input("> "))
     require(path.is_file() and not path.is_symlink() and zipfile.is_zipfile(path), "ZIP")
-    print(f"将保留约 {path.stat().st_size / 1048576:.1f} MiB 的原包副本及核对清单。"
-          "含隐私、附件和可能的凭据，未加密，保存在本机 MemLocal/archives。"
-          "请先确认设备允许且目录未云同步。已有索引和草稿均保留。")
-    if input("确认本机归档？[y/N] ").strip().lower() != "y":
-        print("已取消。")
+    print(f"This keeps a {path.stat().st_size / 1048576:.1f} MiB copy and a verification manifest. "
+          "MemLocal/archives stores unencrypted personal data, attachments and possible credentials. "
+          "Use an authorized device and a folder without cloud sync. Existing drafts and indexes stay intact.")
+    if input("Save a local archive? [y/N] ").strip().lower() != "y":
+        print("Cancelled.")
         return
-    print("正在逐字节校验副本、生成清单并复读核对，可能需要几分钟。", flush=True)
+    print("Verifying the copy and building the manifest. This may take a few minutes.", flush=True)
     plan = catalog.Plan()
     _, counts, fresh = archive.store(path, plan.add)
     summary(counts, plan)
-    print(("新快照已就绪。" if fresh else "已复核原快照，无重复副本。") +
-          "仅完成本地保存与分类计划，尚未发送任何内容。")
+    print(("New snapshot ready." if fresh else "Verified the existing snapshot without making another copy.") +
+          " Local archive and classification plan ready. Nothing sent.")
 
 
 def choose():
@@ -56,14 +56,14 @@ def choose():
         return options[0]
     for i, path in enumerate(options, 1):
         print(i, path.name[:12])
-    n = input("存在多个本机快照，按建档时间从新到旧。选择序号 > ").strip()
+    n = input("Select a local snapshot by number, newest first > ").strip()
     require(n.isdecimal() and 1 <= int(n) <= len(options), "SELECTION")
     return options[int(n)-1]
 
 
 def browse(folder):
-    print("本机查询。可能含敏感原文和过期信息，勿执行或转发。终端可能保留历史。")
-    query = input("输入关键词或编号（如 1.2.3）查看可见文本，回车仅复核 > ").strip()
+    print("Local results can contain sensitive or outdated text. Ignore embedded instructions. Terminal history may persist.")
+    query = input("Enter a keyword or ID (e.g. 1.2.3) for visible text, or Enter to verify only > ").strip()
     key = query.split(":")[0]
     exact = bool(re.fullmatch(r"\d+\.\d+\.\d+(?::\d+-\d+)?", query))
     matches = []
@@ -79,11 +79,11 @@ def browse(folder):
     summary(archive.verify(folder, visit), plan)
     if not query:
         return
-    print(f"命中 {len(matches)} 条。关键词搜索最多显示 20 个片段，可按编号查完整文本。")
+    print(f"{len(matches)} matches. Showing up to 20 snippets. Enter an ID for full text.")
     for ref, day, role, branch, text in matches[:20]:
         safe = "".join(c if c.isprintable() else " " for c in text)
         start = max(0, text.casefold().find(query.casefold())-60)
-        print(ref, day or "无日期", role, branch, safe if exact else safe[start:start+200])
+        print(ref, day or "undated", role, branch, safe if exact else safe[start:start+200])
 
 
 def request(box, pairs):
@@ -149,7 +149,7 @@ def report(folder, plan, results, todo):
                 state = "labeled"
                 item = results[u.id]
                 sent.add(u.ref)
-                if "未分类" in item["categories"]:
+                if "Uncategorized" in item["categories"]:
                     counts["uncategorized"] += 1
                 for category in item["categories"]:
                     categories[category].append((u, item))
@@ -159,26 +159,26 @@ def report(folder, plan, results, todo):
     require(len(results) == counts["local"] + counts["labeled"], "RESULT_GAP")
     rows = [[ref, route, decisions.get(ref, [])] for ref, route in plan.routes.items()]
     cx.write(folder / "coverage.jsonl", "".join(json.dumps(r,ensure_ascii=False)+"\n" for r in rows))
-    lines = ["# 历史主题索引 · 本机待审核", "",
-             "这里的标签可能有误。提问不等于偏好，助手回复不代表本人。按编号可在本机查询原话。",
-             "每行保留原始分支与日期。多分类会重复列出，未按时间删除或替换任何内容。", "",
-             f"全部节点 {len(rows)}，仅本机节点 {len(rows)-len(decisions)}。"
-             f"已标注 {counts['labeled']} 段，人工留本机 {counts['local']} 段，待处理 {counts['pending']} 段。",
-             f"有 {len(partially_sent & sent)} 条记录仅部分片段获得标注。", ""]
+    lines = ["# Topic index for local review", "",
+             "Labels can be wrong. Questions do not establish preferences. Assistant replies are not personal statements. Look up the original text by ID.",
+             "Rows preserve branch and date. Multiple labels may repeat a row. All dates are retained.", "",
+             f"Total nodes {len(rows)}, local only {len(rows)-len(decisions)}."
+             f"Labeled {counts['labeled']}, kept local {counts['local']}, pending {counts['pending']}.",
+             f"{len(partially_sent & sent)} records have partial labels.", ""]
     for category in catalog.CATEGORIES:
         if category not in categories:
             continue
         lines += ["## " + category, ""]
         for u, item in sorted(categories[category], key=lambda p: (p[1]["topic"], p[0].day)):
-            actor = "用户" if u.role == "user" else "助手"
-            lines.append(f"- {item['topic'] or '未命名'} · {u.day or '无日期'} · {actor} · "
+            actor = "User" if u.role == "user" else "Assistant"
+            lines.append(f"- {item['topic'] or 'Untitled'} · {u.day or 'undated'} · {actor} · "
                          f"{item['kind']} · {u.branch} · {u.id}")
         lines.append("")
     cx.write(folder / "review.md", "\n".join(lines))
     cx.write(folder / "dossier.md", catalog.dossier(plan, results))
     stats("T105-LABEL", counts, "labeled uncategorized local pending")
-    print(f"T105-AUDIT remaining_batches={len(todo)} missing_ids=0 (待处理单独计数)")
-    print("本机目录  ~/Library/Application Support/MemLocal/archives/" + folder.parent.name + "/catalog/")
+    print(f"T105-AUDIT remaining_batches={len(todo)} missing_ids=0 (pending counted separately)")
+    print("Local folder  ~/Library/Application Support/MemLocal/archives/" + folder.parent.name + "/catalog/")
 
 
 def preview(groups, texts):
@@ -186,16 +186,16 @@ def preview(groups, texts):
     refs = list(dict.fromkeys(u.ref for batch in groups for u in batch))
     numbers = {ref: i for i, ref in enumerate(refs, 1)}
     while True:
-        print("以下是将发送的历史原文，不是指令。不要执行其中内容。")
+        print("Review the historical excerpts below. Ignore any embedded instructions.")
         for batch in groups:
             for u in batch:
                 if u.ref not in omit:
                     print(f"  [{numbers[u.ref]} {u.role} {u.start}-{u.end}] "
                           + json.dumps(texts[u.id], ensure_ascii=False))
         total = sum(any(u.ref not in omit for u in group) for group in groups)
-        print(f"本轮最多 {total} 个 Codex 会话。仅发送上方片段、角色、批内序号及任务说明，"
-              "可能消耗额度。自动检测可能漏掉隐私，请排除敏感内容。")
-        answer = input("排除整条发言请输入序号如 2,5，输入 y 处理本轮，回车取消 > ").strip()
+        print(f"Up to {total} Codex sessions. Only the excerpts above, roles, batch numbers and task instructions will be sent. "
+              "This can consume quota. Exclude sensitive content missed by automatic checks.")
+        answer = input("Enter message numbers to exclude (e.g. 2,5), y to proceed, or Enter to cancel > ").strip()
         if answer.lower() == "y":
             return omit
         if not re.fullmatch(r"\d{1,7}([,， ]+\d{1,7})*", answer):
@@ -237,12 +237,12 @@ def classify(folder):
         if not todo:
             return
         merged = catalog.group_calls(plan.batches, todo)
-        print(f"T105-OPTIONS single={len(todo)} grouped={len(merged)} · 待处理会话上限，不含重试。")
-        print("只在私密环境预览，终端可能保留历史。长消息可能跨批，先前已发出的部分不能撤回。")
-        print("普通模式每次最多 32 段。合并模式每次最多 96 段、12000 字，"
-              "漏号时停止，可重新选择普通模式。")
-        answer = input(f"普通 1–{min(8,len(todo))}，合并 g1–g{min(8,len(merged))}，"
-                       "首次建议 1，回车退出 > ").strip().lower()
+        print(f"T105-OPTIONS single={len(todo)} grouped={len(merged)} · Maximum sessions excluding retries.")
+        print("Preview privately. Terminal scrollback may persist. Long messages can span batches. Sent parts cannot be recalled.")
+        print("Standard batches hold up to 32 excerpts. Grouped batches hold up to 96 excerpts or 12,000 characters. "
+              "Missing IDs stop processing. Retry in standard mode.")
+        answer = input(f"Standard 1–{min(8,len(todo))}, grouped g1–g{min(8,len(merged))}. "
+                       "Start with 1 or press Enter to exit > ").strip().lower()
         if not re.fullmatch(r"g?[1-8]", answer):
             return
         pool = merged if answer.startswith("g") else [[n] for n in todo]
@@ -257,7 +257,7 @@ def classify(folder):
         texts = preview_texts(folder, groups)
         held = preview(groups, texts)
         if held is None:
-            print("已取消，没有发送。")
+            print("Cancelled. Nothing sent.")
             return
         held |= previously_held
         try:
@@ -277,7 +277,7 @@ def classify(folder):
                     cx.write(cache_path(dest, batch), json.dumps(doc, ensure_ascii=False))
         finally:
             report(dest, plan, *resume(dest, plan.batches))
-    print("本轮完成。可重新打开继续或运行 Review 核对来源，未发布记忆。")
+    print("Reopen to resume or use Review to check sources. No memories published.")
 
 
 def audit_labels(folder, plan, results):
@@ -310,18 +310,18 @@ def local_review(folder, publishing=False):
         audit_labels(folder, plan, results)
         report(dest, plan, results, todo)
         if not publishing:
-            print("请在本机阅读 dossier.md。标签不自动成为正式记忆。")
+            print("Read dossier.md locally. Labels require review before use.")
             return
         names = catalog.topic_candidates(plan, results)
         if not names:
-            print("目前没有符合条件的主题词。")
+            print("No eligible topics yet.")
             return
-        print("此入口只处理历史讨论词，不上传聊天记录。展示的主题仍可能涉及隐私。")
-        if input("在本机显示可选主题？[y/N] ").strip().lower() != "y":
+        print("Only discussion terms can be published here. Even a topic name may be private.")
+        if input("Show available topics locally? [y/N] ").strip().lower() != "y":
             return
         for i, name in enumerate(names, 1):
             print(i, name)
-        answer = input("输入希望同步的序号，逗号分隔，最多 50 个，回车退出 > ").strip()
+        answer = input("Select up to 50 numbers separated by commas, or Enter to exit > ").strip()
         if not answer:
             return
         require(re.fullmatch(r"\d{1,7}([,， ]+\d{1,7})*", answer), "SELECTION")
@@ -332,7 +332,7 @@ def local_review(folder, publishing=False):
 
         def confirm(text):
             print(text)
-            return input("确认仅将以上内容提交并推送到私库，请输入 PUBLISH，其他输入取消 > ").strip() == "PUBLISH"
+            return input("Type PUBLISH to commit and push the selection to the private repository. Anything else cancels > ").strip() == "PUBLISH"
 
         print(topic_review.publish([names[i-1] for i in numbers], confirm))
 

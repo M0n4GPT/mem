@@ -121,7 +121,7 @@ def test_long_text():
 
 
 def label(i):
-    return dict(id=i,kind="陈述",categories=["兴趣"],topic="陶艺")
+    return dict(id=i,kind="Statement",categories=["Interest"],topic="陶艺")
 
 
 @pytest.mark.parametrize("ids",[[1,2,3],[1,1,2,3],[0,1,2,3],[True,2,3,4]])
@@ -150,7 +150,7 @@ def test_classify(tmp_path,monkeypatch,capsys):
     assert [row["text"] for row in data]==["如何制作陶艺？","如何制作陶艺？","陶艺需要材料"]
     assert data[-1]["role"]=="assistant"
     review = (folder/"catalog/review.md").read_text()
-    assert review.count("用户 · 提问")==2 and review.count("助手 · 回复")==1
+    assert review.count("User · Question")==2 and review.count("Assistant · Reply")==1
     assert len((folder/"catalog/coverage.jsonl").read_text().splitlines())==9
     answers(monkeypatch,"1.1.2:0-7")
     ui.browse(folder)
@@ -172,11 +172,11 @@ def test_launcher(tmp_path):
     (tmp_path/"MemPersonal").mkdir()
     (tmp_path/"MemPersonal/venv").symlink_to(Path(os.environ.get("MEM_TEST_INSTALLED", sys.prefix)))
     def call(name, answer):
-        res=subprocess.run([os.environ.get("MEM_TEST_BASH","/bin/bash"),package/f"Mem-T10-{name}.command"],
+        res=subprocess.run([os.environ.get("MEM_TEST_BASH","/bin/bash"),package/f"macOS/{name}.command"],
                            input=answer,text=True,capture_output=True)
         assert res.returncode==0 and "私密内容" not in res.stdout,res
         return res.stdout
-    assert "已取消" in call("Archive", f"{source}\nn\n")
+    assert "Cancelled" in call("Archive", f"{source}\nn\n")
     assert not history.home().exists()
     assert "T104-CHECK zip=OK ledger=OK" in call("Archive",f"{source}\ny\n")
     assert "T105-AUDIT remaining_batches=1" in call("Catalog","\n")
@@ -232,7 +232,7 @@ def test_real_catalog_loopback(setup):
                     return execute(args,**kwargs)
                 box.execute=local
                 labels=ui.request(box,(p.batches[0],p.texts))
-                assert len(labels)==4 and labels[2]["kind"]=="回复"
+                assert len(labels)==4 and labels[2]["kind"]=="Reply"
                 assert labels[3]["topic"]==""
                 assert len(server.prompts)==1
                 sent=server.prompts[0]
@@ -246,13 +246,13 @@ def test_real_catalog_loopback(setup):
 
 def test_dossier(monkeypatch):
     folder,_,_=a.store(pack([chat("我昨天制作了陶艺"),chat("以后不再做陶艺")]))
-    replies=[label(1),dict(label(2),kind="撤销")]
+    replies=[label(1),dict(label(2),kind="Withdraw")]
     monkeypatch.setattr(ui,"run_codex",lambda *a:replies)
     answers(monkeypatch,"1","y")
     ui.classify(folder)
     ui.local_review(folder)
     text=(folder/"catalog/dossier.md").read_text()
-    assert "有变更或撤销" in text and "涉及 2 个对话记录" in text
+    assert "Check changes or withdrawals" in text and "conversations 2" in text
     assert "1.1.1" in text and "1.2.1" in text
     cache=next((folder/"catalog").glob("*.json"))
     data=json.loads(cache.read_text())
@@ -275,18 +275,18 @@ def test_push_to_temp_bare_only(setup,monkeypatch):
     from mem import config,history_review,gitsync,topic_review
     vault,remote,_=setup
     gitsync.sync(True)
-    monkeypatch.setattr(history_review,"ORIGIN",str(remote))
+    monkeypatch.setattr(history_review,"origin",lambda: str(remote))
     calls=[]
     monkeypatch.setattr(history_review,"verify_private",lambda: calls.append(True))
     before=config.git(remote,"rev-parse","main").stdout
-    assert "取消" in topic_review.publish(["陶艺"],lambda p:False)
+    assert "Cancelled" in topic_review.publish(["陶艺"],lambda p:False)
     assert not calls and config.git(remote,"rev-parse","main").stdout==before
     preview=[]
-    assert "已推送" in topic_review.publish(["陶艺"],lambda p:preview.append(p) or True)
+    assert "Pushed" in topic_review.publish(["陶艺"],lambda p:preview.append(p) or True)
     assert str(remote) in preview[0] and "陶艺" in preview[0]
     assert calls==[True]
     assert config.git(remote,"diff","--name-only",before.strip(),"main").stdout.strip()=="projects/personal.md"
-    assert "没有新主题" in topic_review.publish(["陶艺"],lambda p:True)
+    assert "No new topics" in topic_review.publish(["陶艺"],lambda p:True)
     with pytest.raises(a.Error):
         topic_review.publish(["密码"],lambda p:True)
 
@@ -298,7 +298,7 @@ def test_grouped_progress_and_local_exclusion(monkeypatch):
     def mock(folder, units, texts):
         assert set(texts) == {u.id for u in units}
         sent.append([u.ref for u in units])
-        return [dict(label(i),kind="变更" if i==33 else "陈述") for i in range(len(units),0,-1)]
+        return [dict(label(i),kind="Change" if i==33 else "Statement") for i in range(len(units),0,-1)]
     monkeypatch.setattr(ui,"run_codex",mock)
     answers(monkeypatch,"1","y","g1","1,64,96","y","1","y")
     for _ in range(3):
@@ -308,7 +308,7 @@ def test_grouped_progress_and_local_exclusion(monkeypatch):
     results,todo=ui.resume(folder/"catalog",p.batches)
     assert not todo and list(map(len,sent))==[32,93,1]
     assert len(set(ref for group in sent for ref in group))==126
-    assert results[p.batches[2][1].id]["kind"]=="变更"
+    assert results[p.batches[2][1].id]["kind"]=="Change"
     for b,i in [(1,0),(2,31),(3,31)]:
         assert results[p.batches[b][i].id] is None
     assert all(item["id"] <= 32 for item in results.values() if item)
