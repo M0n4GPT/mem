@@ -62,3 +62,7 @@ Mem does not copy hidden model state or continuously record chat sessions. Direc
 - [Mac history](docs/history.md) covers setup, local browsing, optional publishing and upgrade instructions.
 - [Security and privacy](SECURITY.md) explains what can be exposed and how to report a problem.
 - [Design and validation](SPEC.md) describes the storage contract, test suite and planned editing workflow.
+
+## License
+
+Mem is available under the [MIT License](LICENSE).

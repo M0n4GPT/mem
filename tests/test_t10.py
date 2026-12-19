@@ -84,7 +84,7 @@ else exit 88; fi
     stage = tmp_path / "pack"
     scripts = stage/"scripts"
     scripts.mkdir(parents=True)
-    for name in ("pyproject.toml", "uv.lock", "README.md"):
+    for name in ("pyproject.toml", "uv.lock", "README.md", "LICENSE"):
         shutil.copy(ROOT/name, stage/name)
     shutil.copytree(ROOT/"src", stage/"src")
     launcher = scripts/"Mem-Mac.command"
