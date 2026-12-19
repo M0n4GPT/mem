@@ -3,6 +3,7 @@ import fcntl
 import hashlib
 import re
 import subprocess
+import time
 from contextlib import contextmanager
 from .config import directory, git
 from .vault import load_text
@@ -10,12 +11,22 @@ from .vault import load_text
 NAME = re.compile(r"inbox/[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9_-]+-[a-f0-9]{16}\.md")
 BLOCK = "Unexpected changes. Automatic sync stopped"
 LOCAL = "Saved locally. Check connectivity and permissions, then run mem sync"
+LOCK_TIMEOUT = 5.0
 
 
 @contextmanager
 def locked(root):
     with (root / ".git/mem.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        deadline = time.monotonic() + LOCK_TIMEOUT
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ValueError("Vault busy. Retry after the current operation finishes.") from None
+                time.sleep(min(remaining, 0.05))
         yield
 
 

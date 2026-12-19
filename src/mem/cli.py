@@ -1,5 +1,7 @@
 from pathlib import Path
+import re
 import subprocess
+import sys
 import typer
 from . import config
 
@@ -38,11 +40,24 @@ def sync(bootstrap: bool = False):
     typer.echo(invoke(synchronize, bootstrap))
 
 
+def handoff_author(author: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}", author):
+        raise typer.BadParameter(
+            "Use 1–64 ASCII letters, digits or hyphens, starting with a letter or digit.",
+            param_hint="--author",
+        )
+    return author
+
+
 @app.command()
-def ingest(author: str = typer.Option(..., "--author", prompt="Handoff source")):
+def ingest(author: str | None = typer.Option(None, "--author", help="Required in automation.")):
     """Recover a handoff using the source you specify. Ignore self-reported authorship."""
     from .ingest import ingest as process
-    typer.echo(invoke(process, author))
+    if author is None:
+        if not all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)):
+            raise typer.BadParameter("Required without a terminal.", param_hint="--author")
+        author = typer.prompt("Handoff source", err=True)
+    typer.echo(invoke(process, handoff_author(author)))
 
 
 @app.command()
@@ -71,7 +86,6 @@ def run(agent: str, project: str | None = None, profile: bool = False,
         batch: str | None = typer.Option(None, "--batch", help="Batch task. Use - to read from stdin"),
         allow_argv: bool = typer.Option(False, "--allow-argv", help="Allow the initial prompt in process arguments")):
     """Start read-only Codex in isolation. Only default-project batches collect handoffs automatically."""
-    import sys
     from .runner import run as start
     if batch == "-":
         batch = sys.stdin.read()
@@ -105,7 +119,7 @@ def export_file(project: str | None = None, budget: int = 4000,
 def import_file(path: Path, author: str = typer.Option(..., "--author")):
     """Validate a reviewed app reply, save to the inbox and try to sync."""
     from .exchange import import_file as receive
-    typer.echo(invoke(receive, path, author))
+    typer.echo(invoke(receive, path, handoff_author(author)))
 
 
 @app.command()

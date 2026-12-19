@@ -44,8 +44,11 @@ def test_recent_and_head(setup):
     git(p, "commit", "--allow-empty", "-qm", "new")
     text = context.build(now=NOW.replace(day=3))
     assert text.count("1 new commit since handoff") == 2
+    assert "[Expired handoffs omitted: 1]" in text
     assert text.index("work2") < text.index("work1")
     assert all(f"work{i}" not in text for i in [0,3,4])
-    assert "work" not in context.build(now=NOW.replace(day=8))
+    expired = context.build(now=NOW.replace(day=8))
+    assert "work" not in expired
+    assert "[Expired handoffs omitted: 4]" in expired
     (p/".mem.toml").write_text('project="beta"')
     assert "work" not in context.build(now=NOW)
