@@ -104,5 +104,9 @@ if __name__=="__main__":
                 "BASE_CHANGED":"本机和远端不一致，已停止。请核对 main 分支。",
                 "NO_ARCHIVE":"未找到现有本地快照。","REMOTE":"仓库地址与预期不一致，已停止。",
                 "OTHER_SNAPSHOT":"私库已有不同版本，未覆盖。"}
+        if code.startswith("PUSH_PENDING"):
+            print("本机提交保留。请勿强推或粘贴 Git 原始日志。")
+            if "push=SECRET " in code:
+                print("GitHub 检出凭据。请停止补推，先处理凭据。")
         print("MEM STOP",code,advice.get(code,""))
         raise SystemExit(1)

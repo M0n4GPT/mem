@@ -79,11 +79,11 @@ def test_retry(pair,monkeypatch):
     files,_=d.prepare(archive.store(sample())[0])
     git=config.git
     def disconnected(root,*args,**kwargs):
-        if args[0]=="push":
+        if "push" in args:
             raise subprocess.TimeoutExpired("git",1)
         return git(root,*args,**kwargs)
     monkeypatch.setattr(config,"git",disconnected)
-    with pytest.raises(archive.Error,match="PUSH_PENDING"):
+    with pytest.raises(archive.Error,match="PUSH_PENDING push=TIMEOUT remote=UNCHANGED"):
         d.publish(root,files,lambda:True)
     monkeypatch.setattr(config,"git",git)
     assert d.publish(root,files,lambda:True)=="VERIFIED"
@@ -112,3 +112,31 @@ def test_launcher(tmp_path):
                           input="\n",text=True,capture_output=True)
     assert result.returncode==0 and "MEM CANCELLED" in result.stdout,result
     assert "陶艺" not in result.stdout and "助手分析" not in result.stdout
+
+
+@pytest.mark.parametrize("message,code",[
+    ("GH013 GitHub Push Protection","SECRET"),
+    ("GH013 repository rule","RULE"),
+    ("RPC failed; HTTP 503 curl 22", "HTTP_503"),
+    ("error: curl 56", "CURL_56"),
+    ("Authentication failed", "AUTH"),
+    ("GH001 Large files detected","SIZE"),
+    ("unexpected disconnect","DISCONNECT"),
+])
+def test_safe_code(message,code):
+    assert d.push_code(subprocess.CompletedProcess([],1,"",message+" private sample"))==code
+
+
+def test_check_after_push_fails(pair,monkeypatch):
+    root,remote=pair
+    files,_=d.prepare(archive.store(sample())[0])
+    old=d.remote_head
+    def check(root):
+        if (root/d.MANIFEST).exists():
+            raise archive.Error("REMOTE_READ")
+        return old(root)
+    monkeypatch.setattr(d,"remote_head",check)
+    with pytest.raises(archive.Error,match="push=OK remote=UNREADABLE"):
+        d.publish(root,files,lambda:True)
+    monkeypatch.setattr(d,"remote_head",old)
+    assert d.publish(root,files,lambda:True)=="VERIFIED"

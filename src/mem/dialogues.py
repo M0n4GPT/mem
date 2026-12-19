@@ -101,6 +101,37 @@ def matching(root, files):
     return True
 
 
+def push_code(result):
+    """Only fixed categories and numeric transport codes may leave the process."""
+    if result is None:
+        return "TIMEOUT"
+    msg = (result.stderr + "\n" + result.stdout).lower()
+    for label, pattern in (
+        ("SECRET", r"push protection|secret scanning|push cannot contain secrets|detected secrets|resolve the following secrets"),
+        ("SIZE", r"gh001|exceeds github|large files detected|pack exceeds|maximum allowed size"),
+        ("RULE", r"gh013|gh006|protected branch|repository rule|ruleset"),
+        ("DIVERGED", r"non-fast-forward|fetch first|stale info"),
+        ("AUTH", r"authentication failed|unauthorized|could not read username|bad credentials"),
+        ("PERMISSION", r"permission to .* denied|write access .*not granted|not allowed to push"),
+        ("CERT", r"certificate|ssl verification"),
+        ("DNS", r"could not resolve|name or service not known"),
+        ("PROXY", r"proxy connect|proxy authentication|could not connect to proxy"),
+        ("HOOK", r"pre-receive hook|pre-push hook|hook declined"),
+        ("DISK", r"no space left|disk quota"),
+    ):
+        if re.search(pattern,msg):
+            return label
+    status = re.search(r"(?:http(?:/[12](?:\.1)?)? |returned error: )([45]\d\d)\b", msg)
+    if status:
+        return "HTTP_"+status[1]
+    curl = re.search(r"curl (\d{1,3})\b",msg)
+    if curl:
+        return "CURL_"+curl[1]
+    if "disconnect" in msg or "connection reset" in msg:
+        return "DISCONNECT"
+    return "OK" if not result.returncode else "EXIT_"+str(result.returncode)
+
+
 def publish(root, files, confirm):
     """Never push unrelated local history, even on a retry after a failed network call."""
     with gitsync.locked(root):
@@ -128,15 +159,21 @@ def publish(root, files, confirm):
         require(sorted(diff)==sorted("A\t"+name for name in files) and matching(root,files),"UNEXPECTED_DIFF")
         check_target(root)
         require(review.clean_head(root) == head, "CHANGED")
+        print("MEM PUSH 正在推送已核对的提交，请保持窗口打开。", flush=True)
         try:
-            config.git(root,"push","--no-follow-tags","--porcelain","origin",
-                       f"{head}:refs/heads/main",check=False,timeout=600)
+            result = config.git(root, "-c", "http.version=HTTP/1.1", "-c", "http.postBuffer=67108864",
+                                "push", "--no-follow-tags", "--porcelain", "origin",
+                                f"{head}:refs/heads/main", check=False, timeout=600)
         except subprocess.TimeoutExpired:
-            pass
+            result = None
+        code = push_code(result)
         try:
-            require(remote_head(root) == head, "PUSH_PENDING")
+            actual = remote_head(root)
         except archive.Error:
-            raise archive.Error("PUSH_PENDING") from None
+            raise archive.Error(f"PUSH_PENDING push={code} remote=UNREADABLE") from None
+        if actual != head:
+            state = "UNCHANGED" if actual == remote else "CHANGED"
+            raise archive.Error(f"PUSH_PENDING push={code} remote={state}")
         return "VERIFIED"
 
 

@@ -19,3 +19,5 @@
 另一台已完成 Setup 的 Mac 获取同一私库的最新 main 后，解压同一工具包即可查，不需要原 ZIP。此版只导入一份历史快照，不自动同步未来新导出。旧的 mem recall 仍查旧索引，新历史用 Mem.command 查。
 
 若出现 PUSH_PENDING，重新打开并输入 r 核对同一份导入。BASE_CHANGED 表示远端与本机进度不一致，程序不会强推。PRIVATE_CHECK 表示无法确认登录或私库权限。需要协助时只分享 MEM STOP 行，避免发送历史原文、授权链接和私库文件。
+
+补推版沿用原安装和原提交。双击新版 Mem.command，输入 r 后核对目标，输入 UPLOAD。已在远端的同一提交只做核验。推送仅为本次 Git 进程设置 HTTP/1.1 和 64 MiB 请求缓冲，保留 TLS 检查。若失败，只提供 MEM STOP 行。remote=UNCHANGED 表示远端分支未动，UNREADABLE 表示核对时无法读取，CHANGED 表示出现了其他提交。push=SECRET 时请停止重试，不要绕过保护。
