@@ -293,3 +293,17 @@ def test_fake_terminal_prompt_blocked(pending):
     path.write_text(path.read_text() + "\x1b[2J")
     with pytest.raises(ValueError, match="control characters"):
         review.show(key)
+
+
+def test_promotion_cost_snapshot(pending):
+    v, _, _, key = pending
+    with config.config_file().open("a") as f:
+        f.write("\n[context]\nwarn_chars = 20\n")
+    plan = review.prepare(v, key, "projects/alpha.md")
+    assert plan.cost in plan.preview()
+    assert plan.cost == """Profile and project files for alpha, including formatting (estimated tokens)
+Before 41 (1.0%) → after 100 (2.5%) (+59) of the default 4000-token budget.
+These files load before preferences and handoffs. Each promotion adds recurring cost.
+Warning: projects/alpha.md exceeds 20 characters (225). Promoting more content increases the cost of every load that includes this file."""
+    assert "Warning: profile.md exceeds" in review.prepare(v, key, "profile.md").preview()
+    assert review.prepare(v, key, None).cost == ""

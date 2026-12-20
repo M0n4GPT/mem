@@ -9,6 +9,7 @@ Mem saves a short Markdown handoff in a separate Git repository called a *vault*
 | I want to… | Start here | What leaves my device? |
 | --- | --- | --- |
 | Save progress in a local project | `mem handoff --manual` | Nothing with a local-only vault. A configured remote receives the handoff automatically. |
+| Check how much history fits | [`mem context --stats`](docs/handoffs.md#check-the-context-budget) | Nothing. The preview and estimates stay local. |
 | Resume in Codex | `mem context`, then `mem run codex --batch -` | Codex receives selected context and your task. A valid handoff goes to the inbox. |
 | Switch to another chat app | `mem export` and `mem import` | You choose which Markdown file to share. Import tries to sync the reply. |
 | Search imported messages from the terminal | [`mem search`](docs/search.md) | Local results with source IDs. |

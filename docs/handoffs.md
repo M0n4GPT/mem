@@ -52,6 +52,32 @@ mem context
 
 The author is a label you supply. Mem cannot authenticate the sender. Import adds local Git facts and tries to sync immediately. If an interruption left a handoff in the outbox, inspect it and run `mem ingest --author chatgpt` with the correct source. Invalid records can be moved to `.mem/rejected/`.
 
+## Check the context budget
+
+Run this from a linked project to see the estimates without printing your history.
+
+```sh
+mem context --stats > /dev/null
+```
+
+To read the preview alongside its estimates, run `mem context --stats --budget 2000`. History goes to stdout. The report and warnings go to stderr. The report includes file names and handoff IDs, so check it before sharing logs.
+
+- **Loaded / full** compares what fits with the size of each selected section before trimming. A partial section loses its ending. An omitted section contributes no text. The full column covers the selected history only. Expired entries and older handoffs outside the two most recent eligible entries are excluded.
+- **Formatting** covers the safety notice, boundaries, separators and any truncation notice. A truncation notice can make this row larger in the loaded column.
+- **Total** uses the rendered character count divided by four, rounded up. Individual rows round separately. Actual token counts vary by model and language, especially for Chinese text. Your task and the agent's own instructions use additional space.
+- **Budget** defaults to 4,000 estimated tokens. The report warns at 80% usage and flags truncation. If the next step is missing, try a larger budget or shorten approved notes. Use the same `--budget` when you run Codex.
+
+Before you confirm `mem promote`, compare the estimates for the profile and the source project's approved notes, including formatting. These figures show the full recurring cost against the default budget. They exclude imported preferences and temporary handoffs, which can change between sessions. Promoting to the profile also affects other projects.
+
+Both `mem context` and the promotion preview warn when a selected profile or project file exceeds 12,000 characters. To change this warning, add the following table to `~/.config/mem/config.toml` after the top-level `vault` setting. If the table exists, edit it in place.
+
+```toml
+[context]
+warn_chars = 8000
+```
+
+Use a positive integer. The warning counts file characters before rendering and leaves the budget unchanged.
+
 ## Use Codex
 
 Use a trusted standalone CLI. On macOS, the isolation check requires `sandbox-exec`. Linux uses `/usr/bin/bwrap` and must allow unprivileged namespaces. Run `mem doctor` first. If necessary, add a single `[codex]` table to `~/.config/mem/config.toml` with `executable` set to the absolute path of your CLI.

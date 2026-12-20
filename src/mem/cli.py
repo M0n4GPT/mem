@@ -75,10 +75,17 @@ def handoff(manual: bool = False):
 
 @app.command()
 def context(project: str | None = None, profile: bool = False,
-            clean: bool = False, budget: int = 4000):
+            clean: bool = False, budget: int = 4000,
+            stats: bool = typer.Option(False, "--stats", help="Show estimated section sizes on stderr.")):
     """Preview context locally. Budget assumes four characters per token."""
-    from .context import build
-    typer.echo(invoke(build, project, profile, clean, budget), nl=False)
+    from .context import prepare, warnings
+    report, parts = invoke(prepare, project, profile, clean, budget)
+    messages = invoke(warnings, parts) if parts else []
+    if stats:
+        messages.extend(report.stats(budget))
+    for message in messages:
+        typer.echo(message, err=True)
+    typer.echo(report.text, nl=False)
 
 
 @app.command()

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from frontmatter import Post
 
-from . import config, gitsync, vault
+from . import config, context, gitsync, vault
 from .config import git
 from .scan import scan
 
@@ -119,6 +119,7 @@ class Plan:
     target: str | None
     before: str
     addition: str
+    cost: str
 
     def preview(self):
         digest = hashlib.sha256(self.raw.encode()).hexdigest()
@@ -126,7 +127,7 @@ class Plan:
         if self.target:
             if self.target == "profile.md":
                 lines.append("Warning, profile.md loads across projects.")
-            lines += [f"Append to {self.target}", "Content to append",
+            lines += [self.cost, f"Append to {self.target}", "Content to append",
                       *("+" + line for line in self.addition.splitlines())]
         else:
             lines += ["Reject and archive this handoff. Approved memory stays unchanged", self.raw]
@@ -143,7 +144,7 @@ def prepare(root, key, target):
     folder = vault.PROMOTED if target is not None else vault.REJECTED
     archive = f"{folder}/{r.path.name}"
     tracked(root, archive, None)
-    before = addition = ""
+    before = addition = cost = ""
     if target is not None:
         p = r.post
         if target not in ("profile.md", f"projects/{p['project']}.md"):
@@ -166,7 +167,8 @@ def prepare(root, key, target):
         safe_text(before + addition)
         if len((before + addition).encode()) > 262144:
             raise ValueError("Append would exceed the 256 KiB limit")
-    return Plan(head, source, archive, r.raw, r.summary(root), target, before, addition)
+        cost = context.promotion_cost(root, p["project"], target, before + addition)
+    return Plan(head, source, archive, r.raw, r.summary(root), target, before, addition, cost)
 
 
 def commit(root, plan):
