@@ -6,6 +6,7 @@ import typer
 from . import config
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False,
+                  rich_markup_mode="rich" if sys.stderr.isatty() else None,
                   help="Save, review and share project handoffs in a separate Git vault.")
 
 

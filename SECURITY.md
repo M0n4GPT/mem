@@ -28,3 +28,9 @@ Use only information you are permitted to store and send to each service. Privat
 ## Report a vulnerability
 
 Use the repository’s private vulnerability reporting option if available, or contact the maintainer privately. Include the version, platform, expected behavior and a minimal synthetic reproduction. Never put private messages, actual tokens or exploit details in a public issue.
+
+## Check staged files before pushing
+
+Run `python3 -I scripts/check_privacy.py` from the project root after staging changes. The check reads the Git index, so editing a working copy requires staging the correction again. It rejects common export, credential, database and log filenames, non-regular entries, files over 1,000,000 bytes and recognized credential patterns. Use `git ls-files --stage` locally to match a reported blob ID to its path.
+
+GitHub Actions repeats this check on the checked-out snapshot for pushes and pull requests before running tests and builds. A failed run cannot undo exposure from a push. The check covers one snapshot and can miss sensitive text. Follow the incident steps above if private data reached GitHub.

@@ -39,7 +39,9 @@ def handoff(project, author):
     return path
 
 
-def test_pipe_roundtrip(setup):
+def test_pipe_roundtrip(setup, monkeypatch):
+    # CI runners may force ANSI formatting even when stderr is a pipe.
+    monkeypatch.setenv("FORCE_COLOR", "1")
     root, remote, project = setup
     gitsync.sync(True)
     git(project, "commit", "--allow-empty", "-qm", "base")
