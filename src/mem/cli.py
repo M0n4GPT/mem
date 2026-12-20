@@ -176,3 +176,36 @@ def history_publish(omit: list[str] = typer.Option([], "--omit", help="Preferenc
         return typer.confirm("Commit and push these changes to the specified private repository?", default=False)
 
     typer.echo(invoke(publish, omit, clear, confirm))
+
+
+@app.command("search")
+def search_messages(
+    query: str,
+    role: str | None = typer.Option(None, help="Filter by user, assistant or saved."),
+    since: str | None = typer.Option(None, help="First date to include (YYYY-MM-DD)."),
+    until: str | None = typer.Option(None, help="Last date to include (YYYY-MM-DD)."),
+    limit: int = typer.Option(10, min=1, max=50),
+    offset: int = typer.Option(0, min=0, help="Number of matching rows to skip."),
+    max_chars: int = typer.Option(4000, min=1024, max=64000),
+    as_json: bool = typer.Option(False, "--json"),
+):
+    """Search imported messages locally. Match every space-separated term."""
+    from .search import search
+    typer.echo(invoke(search, query, role, since, until, limit, offset, max_chars, as_json))
+
+
+history_app = typer.Typer(help="Read imported conversation messages by ID.")
+app.add_typer(history_app, name="history")
+
+
+@history_app.command("show")
+def show_history(
+    record_id: str,
+    context: bool = typer.Option(False, "--context", help="Include linked message excerpts."),
+    offset: int = typer.Option(0, min=0, help="Character offset in the selected message."),
+    max_chars: int = typer.Option(8000, min=1024, max=64000),
+    as_json: bool = typer.Option(False, "--json"),
+):
+    """Read a message from the local dialogue snapshot."""
+    from .search import show
+    typer.echo(invoke(show, record_id, context, offset, max_chars, as_json))

@@ -4,13 +4,14 @@
 
 Mem saves a short Markdown handoff in a separate Git repository called a *vault*. You can preview what the next session will see, approve a lasting decision, or search an old ChatGPT export on your Mac.
 
-[Quick start](#quick-start) · [Share a handoff](docs/handoffs.md) · [Search ChatGPT history](docs/history.md) · [Privacy](SECURITY.md)
+[Quick start](#quick-start) · [Share a handoff](docs/handoffs.md) · [Search ChatGPT history](docs/history.md) · [Privacy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 | I want to… | Start here | What leaves my device? |
 | --- | --- | --- |
 | Save progress in a local project | `mem handoff --manual` | Nothing with a local-only vault. A configured remote receives the handoff automatically. |
 | Resume in Codex | `mem context`, then `mem run codex --batch -` | Codex receives selected context and your task. A valid handoff goes to the inbox. |
 | Switch to another chat app | `mem export` and `mem import` | You choose which Markdown file to share. Import tries to sync the reply. |
+| Search imported messages from the terminal | [`mem search`](docs/search.md) | Local results with source IDs. |
 | Look up a conversation | [Mac history guide](docs/history.md) | Archive and Browse run locally. Publishing a searchable copy requires a separate confirmation. |
 
 > **Keep code and data separate.** This repository contains the application. Your vault holds private information in plaintext. Never use this source checkout as a vault or publish your vault.

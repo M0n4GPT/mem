@@ -1,0 +1,62 @@
+# Changelog
+
+[Home](README.md) · [Search guide](docs/search.md) · [Security](SECURITY.md)
+
+## Unreleased
+
+### Search imported conversations
+
+Use `mem search "travel budget"` to find a past discussion and `mem history show ID` to read the original message. Filter by speaker or date to distinguish your own words from suggestions an assistant made. Long results include a continuation offset.
+
+```mermaid
+flowchart TD
+    A[Enter keywords] --> B[Verify the local snapshot]
+    B -->|Invalid or incomplete| C[Stop before displaying results]
+    B -->|Valid| D[Match all terms in one message]
+    D --> E[Filter by speaker and date]
+    E --> F[Show recent matches with source IDs]
+    F --> G{Need more detail?}
+    G -->|Yes| H[Open a message by ID]
+    H --> I[Follow linked replies within the conversation]
+    G -->|No| J[Finish locally]
+```
+
+Search reads the local vault. You decide which excerpts to share with another app. See the [command examples and output limits](docs/search.md).
+
+### Use Mem in scripts
+
+Automated callers can supply `--author` to ingest a handoff without waiting for a prompt. A missing author in a pipeline now returns exit code 2. Error messages stay readable when CI forces terminal colors. Vault lock waits are limited to five seconds.
+
+```mermaid
+flowchart LR
+    A[Receive handoff] --> B{Valid input?}
+    B -->|No| C[Report error on stderr]
+    B -->|Yes| D[Save to local inbox]
+    D --> E{Remote configured?}
+    E -->|No| F[Report local save]
+    E -->|Yes| G[Try to sync]
+    G -->|Success| H[Report synced]
+    G -->|Offline| I[Keep local copy for retry]
+```
+
+See [exit codes and recovery](docs/handoffs.md#non-interactive-commands).
+
+### Check changes on GitHub
+
+Pushes and pull requests run a privacy check before tests and packaging. Run `python3 -I scripts/check_privacy.py` **before pushing** to catch private files while they are still local.
+
+```mermaid
+flowchart TD
+    A[Push or pull request] --> B[Inspect tracked files]
+    B -->|Blocked file or possible credential| C[Fail the check and skip the build]
+    B -->|Pass| D[Install locked dependencies]
+    D --> E[Run tests and list skipped cases]
+    E -->|Pass| F[Build wheel and source archive]
+    E -->|Fail| G[Report failing tests]
+```
+
+The first CI run caught a formatting issue in piped error messages. After the fix, both the [push](https://github.com/M0n4GPT/mem/actions/runs/50584292546) and [pull request](https://github.com/M0n4GPT/mem/actions/runs/50584316018) checks passed. A [synthetic export](https://github.com/M0n4GPT/mem/actions/runs/50584013774) triggered the expected rejection.
+
+## 0.6.0
+
+Added English setup and usage guides, account-aware private vault checks and support for earlier local archives. Published under the [MIT License](LICENSE).
