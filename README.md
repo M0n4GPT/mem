@@ -4,7 +4,7 @@
 
 Mem saves a short Markdown handoff in a separate Git repository called a *vault*. You can preview what the next session will see, approve a lasting decision, or search an old ChatGPT export on your Mac.
 
-[Quick start](#quick-start) · [Share a handoff](docs/handoffs.md) · [Search ChatGPT history](docs/history.md) · [Privacy](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Quick start](#quick-start) · [Share a handoff](docs/handoffs.md) · [Search ChatGPT history](docs/history.md) · [Privacy](SECURITY.md) · [Leak response](docs/leak-response.md) · [Changelog](CHANGELOG.md)
 
 | I want to… | Start here | What leaves my device? |
 | --- | --- | --- |

@@ -223,3 +223,72 @@ def test_interactive_argv_opt_in(fake, monkeypatch):
     assert "test-785" in calls[-1][-1]
     assert fake.invoke(app, ["run", "codex", "--clean"]).exit_code == 0
     assert calls[-1][-1] == "--no-alt-screen"
+
+
+@pytest.mark.parametrize("url", [
+    "https://account:synthetic-value@GitHub.com/demo/private-example.git",
+    "git@github.com:demo/private-example.git",
+    "ssh://git@ssh.github.com:443/demo/private-example.git",
+    "git://github.com/demo/private-example.git",
+])
+def test_doctor_private_data_stays_local(fake, setup, monkeypatch, url):
+    root, _, _ = setup
+    (root / "imports").mkdir(exist_ok=True)
+    config.git(root, "remote", "set-url", "origin", url)
+    original = config.git
+
+    def local_only(repo, *args, **kwargs):
+        if repo == root:
+            assert args[0] in ("remote", "-c", "rev-list")
+            if args[0] == "remote" and len(args) > 1:
+                assert args[1] == "get-url"
+        return original(repo, *args, **kwargs)
+
+    monkeypatch.setattr(config, "git", local_only)
+    monkeypatch.setattr(gitsync, "network", lambda *a: pytest.fail("unexpected network call"))
+    result = fake.invoke(app, ["doctor"])
+    assert result.exit_code == 0 and not result.stdout
+    assert result.stderr.count("Privacy ·") == 2
+    assert "imports/ may contain original conversations" in result.stderr
+    assert "Verify repository visibility" in result.stderr
+    assert "offline check" in result.stderr
+    assert all(text not in result.stderr for text in ("synthetic-value", "private-example", url))
+
+
+@pytest.mark.parametrize("url", [
+    "https://github.com.example.org/demo/repo",
+    "https://github.com@example.org/repo",
+    "file:///example/github.com/demo",
+    "git@example.org:github.com/demo",
+    "ssh://[invalid",
+])
+def test_doctor_other_hosts(fake, setup, url):
+    root, _, _ = setup
+    config.git(root, "remote", "set-url", "origin", url)
+    result = fake.invoke(app, ["doctor"])
+    assert result.exit_code == 0
+    assert "Privacy ·" not in result.stderr
+
+
+def test_doctor_checks_extra_push_destinations_before_sync_error(fake, setup):
+    root, _, _ = setup
+    config.git(root, "remote", "remove", "origin")
+    config.git(root, "remote", "add", "mirror", "https://example.org/demo")
+    for host in ("example.org", "github.com"):
+        config.git(root, "remote", "set-url", "--add", "--push", "mirror",
+                   f"https://{host}/demo/archive")
+    (root / "imports").mkdir(exist_ok=True)
+    (root / "imports/private.md").write_text("synthetic-private-message")
+    result = fake.invoke(app, ["doctor"])
+    assert result.exit_code == 1 and "Uncommitted changes" in result.stderr
+    assert result.stderr.count("Privacy ·") == 2
+    assert "synthetic-private-message" not in result.stderr and "private.md" not in result.stderr
+
+
+def test_doctor_local_import_only(fake, setup):
+    root, _, _ = setup
+    config.git(root, "remote", "remove", "origin")
+    (root / "imports").mkdir(exist_ok=True)
+    result = fake.invoke(app, ["doctor"])
+    assert result.exit_code == 0 and "Local only" in result.stderr
+    assert "original conversations" in result.stderr and "GitHub" not in result.stderr

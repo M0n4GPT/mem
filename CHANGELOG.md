@@ -4,6 +4,24 @@
 
 ## Unreleased
 
+### Check privacy before syncing
+
+`mem doctor` now warns when imported conversations may be present or a vault remote points to GitHub. These local checks run even when uncommitted changes block sync. The notices leave the exit status unchanged.
+
+```mermaid
+flowchart TD
+    A[Read local vault metadata] --> B{Imports directory or link?}
+    B -->|Yes| C[Flag possible conversation history]
+    B -->|No| D[Check fetch and push addresses]
+    C --> D
+    D --> E{Recognized GitHub host?}
+    E -->|Yes| F[Ask the owner to verify access]
+    E -->|No| G[Continue diagnostics]
+    F --> G
+```
+
+The [leak response guide](docs/leak-response.md) covers immediate containment, credential rotation, Git history cleanup and safe recovery across devices.
+
 ### See what fits before starting a session
 
 Run `mem context --stats > /dev/null` to see how much room remains for handoffs. The report identifies each section that was shortened or left out. You can also see how a promotion would change the cost of loading approved notes before you confirm.

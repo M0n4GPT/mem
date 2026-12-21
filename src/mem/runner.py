@@ -1,6 +1,8 @@
 """Host side of mem run. Do not trust agent-supplied facts or metadata."""
+import re
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 from . import adapters, config, context, exchange, gitsync, isolation, session
 from .scan import scan
@@ -50,6 +52,32 @@ def run(agent, project=None, profile=False, clean=False, budget=4000,
         return 0
 
 
+def github_url(url):
+    if "://" not in url:
+        # Git's scp-style SSH syntax, including a user name if present.
+        return bool(re.match(r"^(?:[^@/:\s]+@)?(?:ssh\.)?github\.com\.?:", url, re.I))
+    try:
+        parsed = urlsplit(url)
+        return (parsed.scheme in {"https", "http", "ssh", "git", "git+ssh", "ssh+git"}
+                and (parsed.hostname or "").rstrip(".") in {"github.com", "ssh.github.com"})
+    except ValueError:
+        return False
+
+
+def privacy_notices(root, remotes):
+    imports = root / "imports"
+    if imports.is_symlink() or imports.is_dir():
+        report("Privacy · imports/ may contain original conversations. "
+               "Review access before sharing or syncing the vault.")
+    for remote in remotes:
+        for options in ((), ("--push",)):
+            urls = config.git(root, "remote", "get-url", "--all", *options, "--", remote).stdout
+            if any(github_url(url) for url in urls.splitlines()):
+                report("Privacy · GitHub remote detected. Verify repository visibility and "
+                       "access on GitHub yourself. This offline check cannot verify them.")
+                return
+
+
 def doctor(login=False):
     errors = []
 
@@ -68,10 +96,12 @@ def doctor(login=False):
     def state():
         root = config.vault()
         with gitsync.locked(root):
-            if config.git(root, "status", "--porcelain").stdout:
+            remotes = config.git(root, "remote").stdout.splitlines()
+            privacy_notices(root, remotes)
+            if config.git(root, "-c", "protocol.allow=never", "status", "--porcelain").stdout:
                 raise ValueError("Uncommitted changes. Check git status")
-            if "origin" not in config.git(root, "remote").stdout.split():
-                return "Local only. No origin"
+            if "origin" not in remotes:
+                return "No origin. Other remotes configured" if remotes else "Local only. No origin"
             p = config.git(root, "rev-list", "--left-right", "--count",
                            "HEAD...refs/remotes/origin/main", check=False)
             if p.returncode:

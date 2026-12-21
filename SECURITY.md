@@ -21,6 +21,8 @@ Use only information you are permitted to store and send to each service. Privat
 
 ## If something leaks
 
+Follow the [leak response guide](docs/leak-response.md) for credential rotation, Git history cleanup and recovery across devices.
+
 1. Stop syncing and revoke exposed credentials immediately. Restrict access to affected repositories and shared files.
 2. Identify affected commits, clones, logs, artifacts and backups. Removing a file from the latest commit leaves historical copies.
 3. Coordinate any cleanup with repository administrators and affected people. Verify access again before resuming.

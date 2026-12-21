@@ -78,6 +78,10 @@ warn_chars = 8000
 
 Use a positive integer. The warning counts file characters before rendering and leaves the budget unchanged.
 
+## Review privacy notices
+
+`mem doctor` warns when the vault has an `imports/` directory or a recognized GitHub destination. It checks local settings only. Verify access on GitHub before syncing. See [what each warning means](leak-response.md#understand-a-doctor-warning).
+
 ## Use Codex
 
 Use a trusted standalone CLI. On macOS, the isolation check requires `sandbox-exec`. Linux uses `/usr/bin/bwrap` and must allow unprivileged namespaces. Run `mem doctor` first. If necessary, add a single `[codex]` table to `~/.config/mem/config.toml` with `executable` set to the absolute path of your CLI.
