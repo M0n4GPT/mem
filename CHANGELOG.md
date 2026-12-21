@@ -2,7 +2,7 @@
 
 [Home](README.md) · [Search guide](docs/search.md) · [Security](SECURITY.md)
 
-## Unreleased
+## 0.7.0
 
 ### Check privacy before syncing
 
