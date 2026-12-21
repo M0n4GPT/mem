@@ -98,7 +98,7 @@ def test_t9_login_gate_and_cleanup(tmp_path, monkeypatch, cache_exists):
     if cache_exists:
         cache.mkdir(parents=True)
     monkeypatch.setattr(t9.sys, "platform", "darwin")
-    monkeypatch.setattr(t9.sys, "argv", ["t9.py", "--codex", "/bin/false", "--report", str(report)])
+    monkeypatch.setattr(t9.sys, "argv", ["t9.py", "--codex", "/usr/bin/false", "--report", str(report)])
     monkeypatch.setattr("builtins.input", lambda *_: "y")
     steps = []
     homes = []
@@ -159,7 +159,7 @@ def test_denial_scope(msg, expected):
 ])
 def test_t9_before_browser(status, stderr, expected, tmp_path, monkeypatch):
     report = tmp_path / "report"
-    monkeypatch.setattr(t9.sys, "argv", ["t9.py", "--codex", "/bin/false", "--report", str(report)])
+    monkeypatch.setattr(t9.sys, "argv", ["t9.py", "--codex", "/usr/bin/false", "--report", str(report)])
     monkeypatch.setattr(t9.Relay, "setup", lambda self: setattr(self, "auth", self.a.home))
     monkeypatch.setattr(t9.Machine, "mem", lambda self, *args: None)
     monkeypatch.setattr(t9.Sandbox, "check", lambda *args: None)

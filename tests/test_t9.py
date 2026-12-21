@@ -125,7 +125,7 @@ def test_read_reply(method, tmp_path, monkeypatch):
 
 def test_cancel_before_login(tmp_path, monkeypatch):
     report = tmp_path / "report"
-    monkeypatch.setattr(t9.sys, "argv", ["t9.py", "--codex", "/bin/false", "--report", str(report)])
+    monkeypatch.setattr(t9.sys, "argv", ["t9.py", "--codex", "/usr/bin/false", "--report", str(report)])
     monkeypatch.setattr(t9.Machine, "mem", lambda *args: None)
     monkeypatch.setattr(t9.Relay, "prelogin", lambda self: None)
     monkeypatch.setattr(t9.Relay, "setup", lambda self: setattr(self, "auth", tmp_path))
