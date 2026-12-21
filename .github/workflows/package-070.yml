@@ -1,0 +1,35 @@
+name: Package Mem 0.7.0
+on:
+  push:
+    branches: [packaging/v0.7.0]
+permissions:
+  contents: write
+jobs:
+  package:
+    if: github.repository == 'M0n4GPT/mem'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: f5a1171430e33173d71490663fa42f3052ebf4f9
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          version: "0.13.9"
+          python-version: "3.12"
+          enable-cache: false
+      - name: Build the verified release commit
+        run: |
+          test "$(git rev-parse HEAD)" = f5a1171430e33173d71490663fa42f3052ebf4f9
+          python3 -I scripts/check_privacy.py
+          uv build
+          git archive --format=zip --prefix=mem-0.7.0/ --output=dist/mem-0.7.0.zip HEAD
+          cd dist
+          sha256sum mem-0.7.0* | tee SHA256SUMS
+          unzip -tq mem-0.7.0.zip
+      - name: Stage assets for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.7.0 --draft --target f5a1171430e33173d71490663fa42f3052ebf4f9 --title "Mem 0.7.0" --notes "Pending checksum verification." dist/mem-0.7.0.zip dist/mem-0.7.0.tar.gz dist/mem-0.7.0-py3-none-any.whl dist/SHA256SUMS
