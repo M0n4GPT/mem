@@ -1,5 +1,7 @@
 # Search your ChatGPT history on macOS
 
+For terminal search, role and date filters, and JSON output, see [Search imported messages](search.md).
+
 [Home](../README.md) · [Project handoffs](handoffs.md) · [Privacy](../SECURITY.md)
 
 Choose **Browse** to look up messages in a local archive. Choose **Mem** to publish a searchable text snapshot to your private GitHub vault. Both routes keep the original ZIP on your Mac. Neither route calls a model.
