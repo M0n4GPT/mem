@@ -1,70 +1,84 @@
 # Mem
 
-**Pick up a project where you left off, even in a different chat app.**
+**Continue a project in another AI chat without retelling the whole story.**
 
-Mem saves a short Markdown handoff in a separate Git repository called a *vault*. You can preview what the next session will see, approve a lasting decision, or search an old ChatGPT export on your Mac.
+Mem is a command-line tool that saves project notes as Markdown in a separate Git repository called a **vault**. Write down what changed, what remains open and why you made a decision. Preview the next session’s context before sharing it. You can also search a ChatGPT export for the original conversation.
 
-[Quick start](#quick-start) · [Share a handoff](docs/handoffs.md) · [Search ChatGPT history](docs/history.md) · [Privacy](SECURITY.md) · [Leak response](docs/leak-response.md) · [Changelog](CHANGELOG.md)
+[![CI](https://github.com/M0n4GPT/mem/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/M0n4GPT/mem/actions/workflows/ci.yml)
+[Latest release](https://github.com/M0n4GPT/mem/releases/latest) · [Guides](docs/README.md) · [Changelog](CHANGELOG.md) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
 
-| I want to… | Start here | What leaves my device? |
-| --- | --- | --- |
-| Save progress in a local project | `mem handoff --manual` | Nothing with a local-only vault. A configured remote receives the handoff automatically. |
-| Check how much history fits | [`mem context --stats`](docs/handoffs.md#check-the-context-budget) | Nothing. The preview and estimates stay local. |
-| Resume in Codex | `mem context`, then `mem run codex --batch -` | Codex receives selected context and your task. A valid handoff goes to the inbox. |
-| Switch to another chat app | `mem export` and `mem import` | You choose which Markdown file to share. Import tries to sync the reply. |
-| Search imported messages from the terminal | [`mem search`](docs/search.md) | Local results with source IDs. |
-| Look up a conversation | [Mac history guide](docs/history.md) | Archive and Browse run locally. Publishing a searchable copy requires a separate confirmation. |
+## Choose a starting point
 
-> **Keep code and data separate.** This repository contains the application. Your vault holds private information in plaintext. Never use this source checkout as a vault or publish your vault.
+| I want to… | Start here |
+| --- | --- |
+| Try a handoff without an AI account | [Run the local demo](#quick-start) on macOS or Linux |
+| Save decisions for a real project | [Set up a vault](docs/install.md#connect-a-project) and [review notes](docs/handoffs.md#save-and-review) |
+| Continue in another chat app | [Export and import Markdown](docs/handoffs.md#move-between-apps) |
+| Start a Codex CLI session | [Configure the sandbox](docs/handoffs.md#use-codex) |
+| Browse a ChatGPT export on a Mac | [Use Mac Setup and Archive](docs/history.md) |
+| Find a message in an existing vault import | [Search by keyword, speaker or date](docs/search.md) |
+| Upgrade an installation | [Choose your installation type](docs/install.md#upgrade) |
+
+> [!IMPORTANT]
+> Keep this public code repository separate from your private vault. Vault files are readable text. With a remote configured, new handoffs can sync **before review**. Git retains earlier versions. [Check what leaves your device](SECURITY.md) before using real data.
 
 ## Quick start
 
-Use macOS or Linux with Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/). The local example needs no model, account or remote. If you want the Mac archive workflow, [start with Mac setup](docs/history.md) instead. Both paths use one configuration per user.
-
-From the root of a trusted checkout, install the locked dependencies and activate the CLI for this terminal.
+Use Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). The first installation may download dependencies. Start from a fresh terminal in a folder where you keep tools.
 
 ```sh
+git clone --branch v0.7.0 --depth 1 https://github.com/M0n4GPT/mem.git mem-0.7.0
+cd mem-0.7.0
 uv sync --locked --no-dev
 source .venv/bin/activate
-mem --help
 ```
 
-Create a local vault and a small example project in separate directories. Use fresh paths, or run `mem link` inside an existing trusted Git project.
+Already downloaded the [release ZIP](https://github.com/M0n4GPT/mem/releases/download/v0.7.0/mem-0.7.0.zip)? Extract it, open the folder in Terminal and run the last two commands.
+
+**Try one handoff.** Paste the entire block into Bash or Zsh. It uses a temporary home, a sample project and a local vault. It leaves your existing Mem settings alone and makes no model calls or pushes.
 
 ```sh
-mem init "$HOME/mem-vault"
-git init -b main "$HOME/mem-demo"
-cd "$HOME/mem-demo"
-mem link demo
-mem handoff --manual
+(
+  set -e
+  demo=$(mktemp -d)
+  export HOME="$demo"
+  cd "$demo"
+  mem init "$HOME/vault"
+  git init -q -b main project
+  cd project
+  mem link demo
+  printf '%s\n' 'Parsed the sample.' 'Check leap years.' 'Use UTC to avoid timezone drift.' 'Test February 29.' | mem handoff --manual
+  mem inbox
+  mem context --stats
+)
 ```
 
-Answer the four prompts. For example, a handoff about a small data import could read like this.
+Look for `Saved locally. No origin configured` and `Test February 29.` in the preview. The report shows how much of the context budget remains. The temporary files stay under the folder printed by `mem init`. Your shell returns to the tool directory.
 
-| Prompt | Example |
-| --- | --- |
-| Completed | Parsed the first sample file. |
-| Pending | Check dates near midnight. |
-| Decisions (with reasons) | Store dates in UTC so reports agree across time zones. |
-| Next step | Add a test for the last day of the month. |
+For ongoing use, [connect a real project](docs/install.md#connect-a-project) or [follow Mac Setup](docs/history.md). Choose one setup per user account.
 
-Run `mem inbox` to see the new entry. Run `mem context` to preview the next session. A local-only vault reports `Saved locally. No origin configured`. That is a successful save.
+## How memory works
 
-## What becomes a memory?
+```mermaid
+flowchart TD
+    A[Save a handoff] --> B[Project inbox]
+    B -->|Recent and unexpired| C[Preview context]
+    B -->|You approve| D[Project notes or shared profile]
+    D --> C
+    B -->|You reject| E[Archive]
+    C --> F[Start Codex or share Markdown]
+    G[Imported chat history] --> H[Search original messages]
+    H -->|You select an excerpt| A
+```
 
-- **Working notes** can appear in the next session immediately. Mem includes up to two recent unverified handoffs for the linked project. They expire within seven days.
-- **Approved notes** stay in `projects/<id>.md` or the shared `profile.md`. Only promote material you want to reuse. Rejection archives the original.
-- **Chat history** is a separate search collection. Searching never updates a preference or sends the whole collection to a model.
+- **Working notes** carry the next step. Up to two recent unverified handoffs for the linked project can appear automatically. They expire within seven days.
+- **Approved notes** preserve decisions across sessions. `mem promote` appends the handoff to one project or your shared profile. The original moves to the archive.
+- **Chat history** is searchable separately. A search never promotes a message. The dialogue archive stays out of automatic context. The personal project can also include a separately published preference snapshot.
 
-Mem does not copy hidden model state or continuously record chat sessions. Direct execution supports Codex CLI. ChatGPT, Gemini, Claude and other file-capable clients can use manual Markdown exchange. Their file handling and model behavior vary.
+Mem launches Codex CLI directly. ChatGPT, Claude, Gemini and other apps that can exchange files use a manual Markdown handoff. Mem cannot transfer hidden model state, verify who wrote a reply or continuously capture conversations.
 
-## Where to go next
+## Project resources
 
-- [Project workflows](docs/handoffs.md) covers review, remote sync, offline recovery and Codex sign-in.
-- [Mac history](docs/history.md) covers setup, local browsing, optional publishing and upgrade instructions.
-- [Security and privacy](SECURITY.md) explains what can be exposed and how to report a problem.
-- [Design and validation](SPEC.md) describes the storage contract, test suite and planned editing workflow.
+[Installation and downloads](docs/install.md) · [All guides](docs/README.md) · [Design](SPEC.md) · [Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md#report-a-vulnerability) · [Respond to a leak](docs/leak-response.md)
 
-## License
-
-Mem is available under the [MIT License](LICENSE).
+Mem is distributed under the [MIT License](LICENSE).
