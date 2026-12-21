@@ -13,8 +13,12 @@ def git(root, *args, check=True, index=None, stdin=None, timeout=45):
             "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"}}
     if index is not None:
         env["GIT_INDEX_FILE"] = str(index)
-    p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, input=stdin,
-                       timeout=timeout, env=dict(env, GIT_TERMINAL_PROMPT="0", LC_ALL="C"))
+    # Keep inherited pipes and graphical credential prompts out of automation.
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/usr/bin/false",
+               GCM_INTERACTIVE="never", SSH_ASKPASS_REQUIRE="never", LC_ALL="C")
+    p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL if stdin is None else None, input=stdin,
+                       timeout=timeout, env=env)
     if check and p.returncode:
         raise ValueError(f"Git {args[0]} failed. Check the repository and Git settings")
     return p

@@ -17,7 +17,7 @@ KEY = re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----.*?"
                  r"(?:-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----|\Z)", re.S)
 CREDENTIALS = [
     KEY,
-    re.compile(r"""https?://[^\s<>"']*(?:oauth|authorize\?|access_token=|refresh_token=|[?&](?:code|token|signature)=)[^\s<>"']*""",re.I),
+    re.compile(r"""https?://[^\s<>"']*(?:oauth|authorize\?|(?:access_token|refresh_token)=|[?&](?:code|token|signature)=)[^\s<>"']*""",re.I),
     re.compile(r"""https?://[^\s/]+:[^\s/]+@[^\s]+""", re.I),
     re.compile(r"\beyJ[\w-]{5,}\.[\w-]{8,}\.[\w-]{8,}"),
     re.compile(r"""(?i)(?:\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|secret[_ -]?key|client_secret|passwd|password|cookie|authorization|aws_secret_access_key)\b|密码|口令|验证码|私钥|密钥)["']?\s*(?::|：|=|是)\s*[^\r\n]+"""),

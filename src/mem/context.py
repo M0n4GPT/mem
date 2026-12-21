@@ -27,11 +27,15 @@ def blocks(root, project, cwd, now):
             if summary:
                 yield summary
     recent = []
+    expired = 0
     inbox = config.directory(root / "inbox")
     for path in inbox.glob("*.md"):
         post = vault.parse(vault.load_text(path), stored=True)
-        if (post["project"] == project and post["status"] == "unverified"
-                and post["created"] <= now < post["expires"]):
+        if post["project"] != project or post["status"] != "unverified":
+            continue
+        if post["expires"] <= now:
+            expired += 1
+        elif post["created"] <= now:
             if not gitsync.NAME.fullmatch("inbox/" + path.name):
                 raise ValueError("Invalid handoff filename")
             recent.append((post["created"], path.stem, post))
@@ -39,6 +43,8 @@ def blocks(root, project, cwd, now):
         warning = facts.compare(cwd, post["git_head"])
         yield (f"[{project} | {key} | {post['author']} | unverified | "
                f"{created.isoformat()} | {warning}]\n{post.content}")
+    if expired:
+        yield f"[Expired handoffs omitted: {expired}]"
 
 
 def render(parts, budget):

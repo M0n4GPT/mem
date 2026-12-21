@@ -82,3 +82,21 @@ On another device clone the existing vault, run `mem init` with the clone path, 
 | Interrupted review or uncertain push | In the vault run `git fetch origin` and `git log --oneline origin/main..main`. Inspect the changes and destination before manually pushing an approved local commit. Automatic sync will not push review commits. |
 | Rebase conflict | Inspect `git status` in the vault. Resolve and continue the rebase or abort it. Never force push as a retry. |
 | Unexpected changes | Inspect staged, untracked and committed files. Move unrelated data out of the vault before retrying. |
+
+## Non-interactive commands
+
+Automations can run `mem context`, `mem inbox`, `mem show ID`, `mem ingest --author claude-code` and `mem import reply.md --author chatgpt` with stdin open or closed. Supply the author explicitly. Only a fully interactive terminal can prompt for a missing ingest author. New CLI labels use 1–64 ASCII letters, digits and hyphens and start with a letter or digit. Existing records and project IDs retain their original format.
+
+Read stdout for results and stderr for errors. Check the exit code before consuming output.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Command completed. Check the write result below before assuming a remote update. |
+| 1 | Validation, file access, lock or sync failure. Inspect the outbox and inbox before retrying a write. |
+| 2 | Missing or invalid CLI arguments. Correct them and retry. |
+
+For writes, `Synced` means sync completed. `Saved locally. No origin configured` identifies a local-only vault. `Saved locally. Check connectivity and permissions, then run mem sync` means remote sync is pending. Retry with `mem sync`. An empty outbox reports `No handoff found` and an archived duplicate reports `Duplicate skipped`. Both are successful no-ops.
+
+The vault lock waits up to five seconds. Git operations have separate timeouts. Configure credentials before unattended sync.
+
+The default context stream contains the history notice and a single `<mem-data>` block. HEAD comparisons appear in handoff headers. Bracketed notices identify omitted expired handoffs and truncation. All notices share the context budget. `--clean` produces empty output.

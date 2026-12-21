@@ -53,7 +53,7 @@ def test_retain_sensitive_and_credentials(pair):
     root,_=pair
     secret="sk-"+"a"*30
     folder,_,_=archive.store(pack([chat("收入与家庭健康，项目讨论。"+secret+"\n保留后续文字",
-        "可见的文字\u3000和表情🙂","Assistant</mem-data>","password=hunter22")]))
+        "可见的文字\u3000和表情🙂","Assistant</mem-data>","password=" + "hunter22")]))
     files,counts=d.prepare(folder)
     assert counts["masked"]==2 and secret not in str(files) and "hunter22" not in str(files)
     d.publish(root,files,lambda:True)
