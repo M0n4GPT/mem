@@ -50,6 +50,8 @@ jobs:
           version: "0.13.9"
           python-version: "3.12"
           enable-cache: false
+      - name: Share the locked dependency cache with isolated test homes
+        run: echo "UV_CACHE_DIR=$(uv cache dir)" >> "$GITHUB_ENV"
       - run: uv sync --locked
       - name: Verify the standalone Codex CLI
         working-directory: ${{ runner.temp }}

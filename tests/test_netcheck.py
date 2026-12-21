@@ -71,7 +71,7 @@ def test_unknown_diagnostic(output):
     ("TLS", "y", "UNKNOWN", True), ("CONNECT", None, None, True), ("OK", None, None, False), ("UNKNOWN", None, None, False),
 ])
 def test_before_oauth(tmp_path, monkeypatch, status, consent, retry, stop):
-    relay = t9.Relay(tmp_path, Path("/bin/false"))
+    relay = t9.Relay(tmp_path, Path("/usr/bin/false"))
     relay.auth = tmp_path / "empty"
     calls, report = [], []
 
@@ -181,7 +181,7 @@ fi
     report = next(tmp_path.glob("mem-result-*")).read_text()
     assert ("NET-HTTPS host=HTTP405 sandbox=DNS" in report) == (answer == "y")
     assert (tmp_path / "checked").exists() == (answer == "y")
-    assert "private" not in report + proc.stdout
+    assert "private fake output" not in report + proc.stdout + proc.stderr
 
 
 def test_only_fixed_system_ca_enters_sandbox(setup, tmp_path, monkeypatch):
