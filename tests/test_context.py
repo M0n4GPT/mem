@@ -43,6 +43,9 @@ def test_recent_and_head(setup):
         ingest("codex", NOW)
     git(p, "commit", "--allow-empty", "-qm", "new")
     text = context.build(now=NOW.replace(day=3))
+    report, _ = context.prepare(now=NOW.replace(day=3))
+    assert sum(row[0].startswith("Handoff ") for row in report.rows) == 2
+    assert report.rows[-2][0] == "Expiry notice"
     assert text.count("1 new commit since handoff") == 2
     assert "[Expired handoffs omitted: 1]" in text
     assert text.index("work2") < text.index("work1")
@@ -52,3 +55,66 @@ def test_recent_and_head(setup):
     assert "[Expired handoffs omitted: 4]" in expired
     (p/".mem.toml").write_text('project="beta"')
     assert "work" not in context.build(now=NOW)
+
+
+def test_stats_snapshot(setup):
+    from typer.testing import CliRunner
+    from mem.cli import app
+
+    v, _, _ = setup
+    (v / "projects/alpha.md").write_text("x" * 200)
+    cli = CliRunner()
+    result = cli.invoke(app, ["context", "--budget", "60", "--stats"])
+    assert result.exit_code == 0
+    assert result.stdout == context.build(budget=60)
+    assert result.stderr == """Estimated tokens (4 characters each) | loaded / full
+profile.md | 5 / 5 | complete
+projects/alpha.md | 9 / 52 | partial
+Formatting | 47 / 37 | includes truncation notice
+Total | 60 / 94
+Budget 60 | used 100.0% | remaining 0 | truncated yes
+Warning: Context truncated. Some history was left out.
+"""
+    near = cli.invoke(app, ["context", "--budget", "100", "--stats"])
+    assert "used 93.5% | remaining 6 | truncated no" in near.stderr
+    assert "at least 80%" in near.stderr.lower()
+    profile = cli.invoke(app, ["context", "--profile", "--stats"])
+    assert "projects/" not in profile.stderr and "profile.md" in profile.stderr
+    clean = cli.invoke(app, ["context", "--clean", "--stats"])
+    assert clean.stdout == "" and "Total | 0 / 0" in clean.stderr
+
+
+def test_size_warning_snapshot(setup):
+    from typer.testing import CliRunner
+    from mem.cli import app
+    from mem.config import config_file
+
+    v, _, _ = setup
+    cli = CliRunner()
+    (v / "profile.md").write_text("a" * 12000)
+    assert cli.invoke(app, ["context"]).stderr == ""
+    (v / "profile.md").write_text("a" * 12001)
+    (v / "projects/alpha.md").write_text("b" * 500)
+    result = cli.invoke(app, ["context", "--budget", "60"])
+    assert result.stderr == (
+        "Warning: profile.md exceeds 12000 characters (12001). "
+        "Promoting more content increases the cost of every load that includes this file.\n")
+    with config_file().open("a") as f:
+        f.write("\n[context]\nwarn_chars = 499\n")
+    stats = cli.invoke(app, ["context", "--budget", "60", "--stats"])
+    assert "projects/alpha.md exceeds 499 characters (500)" in stats.stderr
+    assert "projects/alpha.md | 0 / 127 | omitted" in stats.stderr
+    path = config_file()
+    path.write_text(path.read_text().replace("499", "true"))
+    invalid = cli.invoke(app, ["context"])
+    assert invalid.exit_code == 1 and "positive integer" in invalid.stderr
+
+
+def test_escaped_size_and_rounding():
+    parts = [context.Section("sample", "<>" * 40)]
+    full = context.measure(parts, 4000)
+    assert full.rows[0] == ("sample", 320, 320)
+    for budget in range(47, 120):
+        report = context.measure(parts, budget)
+        assert sum(row[1] for row in report.rows) == len(report.text) <= budget * 4
+        assert sum(row[2] for row in report.rows) == len(full.text)

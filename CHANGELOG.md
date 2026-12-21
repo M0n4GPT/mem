@@ -4,6 +4,24 @@
 
 ## Unreleased
 
+### See what fits before starting a session
+
+Run `mem context --stats > /dev/null` to see how much room remains for handoffs. The report identifies each section that was shortened or left out. You can also see how a promotion would change the cost of loading approved notes before you confirm.
+
+```mermaid
+flowchart TD
+    A[Load the profile and project notes] --> B[Add eligible preferences and recent handoffs]
+    B --> C[Count rendered characters and reserve space for boundaries]
+    C --> D{Does everything fit?}
+    D -->|Yes| E[Keep all selected sections]
+    D -->|No| F[Trim the end and add a notice]
+    E --> G[Send the preview to stdout]
+    F --> G
+    G --> H[Report loaded and full sizes on stderr]
+```
+
+See [how to read the report and set file size warnings](docs/handoffs.md#check-the-context-budget).
+
 ### Search imported conversations
 
 Use `mem search "travel budget"` to find a past discussion and `mem history show ID` to read the original message. Filter by speaker or date to distinguish your own words from suggestions an assistant made. Long results include a continuation offset.
