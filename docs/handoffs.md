@@ -8,7 +8,7 @@ Run project commands inside a linked Git checkout. Use the same project ID on ev
 
 1. Run `mem handoff --manual`. Include decisions, reasons, open work and the next step. Leave out credentials and private identifiers.
 2. Run `mem inbox` and copy the record ID. Run `mem show ID` to inspect the full text and Git facts. Replace `ID` with the actual value.
-3. Choose one action below. Check the preview, especially the destination and branch. Press Enter to cancel or confirm once to commit and push when a remote is configured.
+3. Choose one action below. Replace `demo` with the linked project ID. If you have no remote, append `--local` to the command. Check the preview, especially the destination and branch. Press Enter to cancel or confirm once to commit and push when a remote is configured.
 
 | Action | Command |
 | --- | --- |

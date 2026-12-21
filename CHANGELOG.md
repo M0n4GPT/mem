@@ -2,7 +2,15 @@
 
 [Home](README.md) · [Search guide](docs/search.md) · [Security](SECURITY.md)
 
+[Release archive](https://github.com/M0n4GPT/mem/releases) · [Install or upgrade](docs/install.md)
+
+## Unreleased
+
+The documentation now includes an isolated handoff demo, a download and upgrade guide, and a contributor checklist. The released CLI is unchanged.
+
 ## 0.7.0
+
+[Download v0.7.0](https://github.com/M0n4GPT/mem/releases/tag/v0.7.0) · [Browse tagged source](https://github.com/M0n4GPT/mem/tree/v0.7.0)
 
 ### Check privacy before syncing
 

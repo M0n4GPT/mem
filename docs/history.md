@@ -8,6 +8,9 @@ Choose **Browse** to look up messages in a local archive. Choose **Mem** to publ
 
 ## First installation
 
+Download the [full release ZIP](install.md#get-a-release). The Mac launchers require the dedicated Setup environment. If you already use it, [upgrade in place](#upgrading-from-the-earlier-mac-setup). If you configured a separate CLI vault, keep that configuration intact and check the [installation choices](install.md#choose-one-installation) first.
+
+
 Keep the extracted source folder intact. Run launchers from a trusted copy on an authorized device. You need Git, a GitHub account, a private repository named `agent-memory` and permission to install dependencies. Setup uses uv, GitHub CLI and Codex CLI. It can offer verified downloads for missing tools. The optional standalone index scripts need Python 3.11+ on PATH.
 
 1. Use an existing private vault you own with `INDEX.md` and `profile.md` on `main`. For a new vault, create an **empty private** GitHub repository called `agent-memory` without a README. The following commands create two blank files on its main branch. Run them only for that new repository, after authenticating GitHub CLI and configuring Git HTTPS access.

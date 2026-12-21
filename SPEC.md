@@ -36,6 +36,8 @@ uv run --locked pytest -q
 uv build
 ```
 
+The [CI workflow](.github/workflows/ci.yml) checks tracked files before running the default Linux suite and an Apple Silicon job. The Mac job validates the standalone Codex download and exercises the sandbox against synthetic loopback responses. It does not test a personal account or a live model.
+
 For full Linux integration coverage, provide a trusted standalone Codex executable through `MEM_TEST_CODEX`, enable `MEM_TEST_SANDBOX=1` on a host with working bubblewrap, and optionally set `MEM_TEST_BASH` to Bash 3.2. The Codex integration tests use a loopback service. Skipped tests do not establish platform support.
 
 Before release, exercise the README from a clean checkout, check the wheel and source archive, verify English prompts, test old caches, and inspect all Git refs and hosted artifacts for private content. On a Mac, use Check first. Use Relay with synthetic data and explicit approval for the live round trip. Never substitute a personal archive for a fixture.
