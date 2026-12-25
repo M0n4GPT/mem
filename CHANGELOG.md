@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+Two optional [manual skills](docs/skills.md) load linked project context or preview a handoff before saving. [AGENTS.md](AGENTS.md) guides repository development. CI checks documented CLI examples against the command definitions.
+
 The documentation now includes an isolated handoff demo, a download and upgrade guide, and a contributor checklist. The released CLI is unchanged.
 
 ## 0.7.0

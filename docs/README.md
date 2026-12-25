@@ -9,6 +9,8 @@
 3. [Resume in Codex](handoffs.md#use-codex) or [transfer a Markdown file](handoffs.md#move-between-apps).
 4. [Check the context budget](handoffs.md#check-the-context-budget) and [sync across devices](handoffs.md#sync-across-devices).
 
+For explicit agent commands, see [Mem skills](skills.md).
+
 ## Find old conversations
 
 | Source | Use | Prerequisite |

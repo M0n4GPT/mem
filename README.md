@@ -14,6 +14,7 @@ Mem is a command-line tool that saves project notes as Markdown in a separate Gi
 | Try a handoff without an AI account | [Run the local demo](#quick-start) on macOS or Linux |
 | Save decisions for a real project | [Set up a vault](docs/install.md#connect-a-project) and [review notes](docs/handoffs.md#save-and-review) |
 | Continue in another chat app | [Export and import Markdown](docs/handoffs.md#move-between-apps) |
+| Use explicit agent skills | [Load or save a handoff](docs/skills.md) in Claude Code or Codex |
 | Start a Codex CLI session | [Configure the sandbox](docs/handoffs.md#use-codex) |
 | Browse a ChatGPT export on a Mac | [Use Mac Setup and Archive](docs/history.md) |
 | Find a message in an existing vault import | [Search by keyword, speaker or date](docs/search.md) |
