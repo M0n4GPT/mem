@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Handoffs](handoffs.md) · [Developing Mem](../AGENTS.md)
 
-These optional skills target the v0.7.0 CLI. The v0.7.0 download predates the skills. Use a reviewed, fixed source snapshot containing [mem-load](../skills/mem-load/SKILL.md) and [mem-save](../skills/mem-save/SKILL.md). Future full source snapshots include the skill directories. Installing the Python CLI alone does not install them.
+Download the [full v0.8.0 ZIP](https://github.com/M0n4GPT/mem/releases/download/v0.8.0/mem-0.8.0.zip) and [verify its checksum](install.md#get-a-release). The `skills/` folder contains [mem-load](../skills/mem-load/SKILL.md) and [mem-save](../skills/mem-save/SKILL.md). Installing the Python CLI alone does not install these optional skills.
 
 ## Choose your client
 

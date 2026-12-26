@@ -28,13 +28,13 @@ Mem is a command-line tool that saves project notes as Markdown in a separate Gi
 Use Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). The first installation may download dependencies. Start from a fresh terminal in a folder where you keep tools.
 
 ```sh
-git clone --branch v0.7.0 --depth 1 https://github.com/M0n4GPT/mem.git mem-0.7.0
-cd mem-0.7.0
+git clone --branch v0.8.0 --depth 1 https://github.com/M0n4GPT/mem.git mem-0.8.0
+cd mem-0.8.0
 uv sync --locked --no-dev
 source .venv/bin/activate
 ```
 
-Already downloaded the [release ZIP](https://github.com/M0n4GPT/mem/releases/download/v0.7.0/mem-0.7.0.zip)? Extract it, open the folder in Terminal and run the last two commands.
+Already downloaded the [release ZIP](https://github.com/M0n4GPT/mem/releases/download/v0.8.0/mem-0.8.0.zip)? Extract it, open the folder in Terminal and run the last two commands.
 
 **Try one handoff.** Paste the entire block into Bash or Zsh. It uses a temporary home, a sample project and a local vault. It leaves your existing Mem settings alone and makes no model calls or pushes.
 

@@ -1,6 +1,6 @@
 [project]
 name = "mem"
-version = "0.7.0"
+version = "0.8.0"
 description = "Reviewable project handoffs and local chat history search for AI assistants."
 readme = "README.md"
 license = "MIT"

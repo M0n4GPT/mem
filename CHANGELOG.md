@@ -4,13 +4,15 @@
 
 [Release archive](https://github.com/M0n4GPT/mem/releases) · [Install or upgrade](docs/install.md)
 
-## Unreleased
+## 0.8.0 — Manual Agent Skills
+
+[Download v0.8.0](https://github.com/M0n4GPT/mem/releases/tag/v0.8.0) · [Browse tagged source](https://github.com/M0n4GPT/mem/tree/v0.8.0)
 
 Two optional [manual skills](docs/skills.md) load linked project context or preview a handoff before saving. [AGENTS.md](AGENTS.md) guides repository development. CI checks documented CLI examples against the command definitions.
 
 The [client compatibility guide](docs/skills.md#testing-with-antigravity-cli) records a local save and recall test with Antigravity CLI 1.6.4 on macOS. Remote sync was outside the test.
 
-The documentation now includes an isolated handoff demo, a download and upgrade guide, and a contributor checklist. The released CLI is unchanged.
+The documentation now includes an isolated handoff demo, a download and upgrade guide, and a contributor checklist. CLI behavior and the vault format are unchanged.
 
 ## 0.7.0
 

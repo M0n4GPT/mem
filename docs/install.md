@@ -16,20 +16,20 @@ The CLI can run without Codex. Direct Codex sessions need a supported standalone
 
 ## Get a release
 
-Use the [v0.7.0 release page](https://github.com/M0n4GPT/mem/releases/tag/v0.7.0). Download files into a new directory outside any vault.
+Use the [v0.8.0 release page](https://github.com/M0n4GPT/mem/releases/tag/v0.8.0). Download files into a new directory outside any vault.
 
 | File | Contents |
 | --- | --- |
-| [mem-0.7.0.zip](https://github.com/M0n4GPT/mem/releases/download/v0.7.0/mem-0.7.0.zip) | Recommended. Full Git snapshot with launchers, documentation, tests, lockfile and source. |
-| `mem-0.7.0-py3-none-any.whl` | Python CLI for an existing Python 3.11+ environment. Install the exact downloaded file with `python -m pip install ./mem-0.7.0-py3-none-any.whl` in a fresh virtual environment. |
-| `mem-0.7.0.tar.gz` | Python source distribution for builders. Use the full ZIP for Mac scripts or contributions. |
-| [SHA256SUMS](https://github.com/M0n4GPT/mem/releases/download/v0.7.0/SHA256SUMS) | Digests for the three named assets. GitHub also generates its own source archives with different hashes. |
+| [mem-0.8.0.zip](https://github.com/M0n4GPT/mem/releases/download/v0.8.0/mem-0.8.0.zip) | Recommended. Full Git snapshot with [agent skills](skills.md), launchers, documentation, tests, lockfile and source. |
+| `mem-0.8.0-py3-none-any.whl` | Python CLI for an existing Python 3.11+ environment. Install the exact downloaded file with `python -m pip install ./mem-0.8.0-py3-none-any.whl` in a fresh virtual environment. |
+| `mem-0.8.0.tar.gz` | Python source distribution for builders. Use the full ZIP for Mac scripts or contributions. |
+| [SHA256SUMS](https://github.com/M0n4GPT/mem/releases/download/v0.8.0/SHA256SUMS) | Digests for the three named assets. GitHub also generates its own source archives with different hashes. |
 
 Before extracting, run one command in your download directory. Compare the entire digest with the line for the matching file in `SHA256SUMS`. Stop if it differs. A matching checksum detects a changed download. It does not authenticate the publisher.
 
 ```sh
-shasum -a 256 mem-0.7.0.zip     # macOS
-sha256sum mem-0.7.0.zip        # Linux
+shasum -a 256 mem-0.8.0.zip     # macOS
+sha256sum mem-0.8.0.zip        # Linux
 ```
 
 The Mac launchers are unsigned shell scripts. Review them before use and follow your device's security policy. The project uses third-party tools under their own licenses. It does not bundle Git, uv, GitHub CLI or Codex.
