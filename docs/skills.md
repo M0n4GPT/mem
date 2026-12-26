@@ -4,10 +4,15 @@
 
 These optional skills target the v0.7.0 CLI. The v0.7.0 download predates the skills. Use a reviewed, fixed source snapshot containing [mem-load](../skills/mem-load/SKILL.md) and [mem-save](../skills/mem-save/SKILL.md). Future full source snapshots include the skill directories. Installing the Python CLI alone does not install them.
 
-| Explicit selection | Behavior |
-| --- | --- |
-| `/mem-load` in Claude Code or `$mem-load` in Codex | Read the linked project's local context. Summarize decisions and next steps. No sync or archive search. |
-| `/mem-save` in Claude Code or `$mem-save` in Codex | Preview one handoff. Wait for confirmation before writing. Import to the inbox, which may sync immediately. |
+## Choose your client
+
+| Client | Load | Save | What we checked |
+| --- | --- | --- | --- |
+| Codex CLI | `$mem-load` | `$mem-save` | An offline test with 0.178.0 verified which skill entered the prompt. Live model behavior can vary. |
+| Claude Code | `/mem-load` | `/mem-save` | Configuration checked. A live session is still unverified. |
+| Antigravity CLI | `/mem-load` | `/mem-save` | Experimental. Version 1.6.4 saved and retrieved a handoff in [two local sessions](#testing-with-antigravity-cli). |
+
+**Load** summarizes the linked project's local context without syncing or searching the dialogue archive. **Save** previews one handoff and waits for confirmation before writing to the inbox. Import can sync immediately.
 
 ## Working across devices
 
@@ -22,6 +27,14 @@ These optional skills target the v0.7.0 CLI. The v0.7.0 download predates the sk
 The controls govern skill selection. They cannot prevent a host with shell access from calling the CLI directly. They grant no extra file access. A remote session without your CLI and vault can use [Markdown exchange](handoffs.md#move-between-apps).
 
 ## Testing with Antigravity CLI
+
+On macOS, Antigravity CLI 1.6.4 used Mem 0.7.0 through a test launcher with a project-local Python virtual environment. The project and messages were synthetic. The vault had no remote.
+
+1. After confirmation, the first session ran one import. The vault gained one inbox file and one commit. Approved files stayed unchanged.
+2. The launcher removed the file that supplied the new test ID. A fresh session loaded context once and reported both handoff IDs, the pending test and the reason for the decision. It identified both notes as unverified and flagged the local snapshot.
+3. The vault commit and inbox contents stayed unchanged during the read.
+
+This checks local handoff and recall with a test launcher. It leaves cross-device sync and ordinary installations unverified. Earlier attempts using a Python environment outside the project encountered permission errors. If a command fails, keep the sandbox enabled. Check the inbox and project outbox before considering another import. Use [Markdown exchange](handoffs.md#move-between-apps) if the client cannot run the CLI safely.
 
 [Antigravity CLI](https://antigravity.google/docs/skills/) also discovers skills under `~/.agents/skills/`. A global Codex installation can therefore expose both skills to another client. Google documents automatic activation and manual slash commands. Do not assume it honors the Claude Code or Codex settings above. The `disable-slash-command` setting hides manual invocation and still allows automatic use.
 
