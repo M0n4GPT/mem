@@ -25,6 +25,17 @@ def test_local_markdown_links():
                 ], (page, link)
 
 
+def test_pipx_uses_github_release_wheel():
+    # The name "mem" on PyPI belongs to a different project.
+    commands = [re.findall(r"^pipx install (.+)$", (ROOT / path).read_text(), re.M)
+                for path in ("README.md", "docs/install.md")]
+    assert commands[0] == commands[1] and len(commands[0]) == 1
+    assert re.fullmatch(
+        r"https://github\.com/M0n4GPT/mem/releases/download/v(\d+\.\d+\.\d+)/mem-\1-py3-none-any\.whl",
+        commands[0][0],
+    )
+
+
 def test_readme_demo(tmp_path):
     readme = (ROOT / "README.md").read_text()
     demo = next(block for block in re.findall(r"```sh\n(.*?)```", readme, re.S)
@@ -35,6 +46,7 @@ def test_readme_demo(tmp_path):
                             capture_output=True, timeout=30)
     assert result.returncode == 0, result.stderr
     assert "Saved locally. No origin configured" in result.stdout
-    assert "Test February 29." in result.stdout
+    assert "## Decisions (with reasons)\nUse UTC to avoid date shifts." in result.stdout
+    assert "## Next step\nTest February 29." in result.stdout
     assert "truncated no" in result.stderr
     assert not (tmp_path / ".config/mem/config.toml").exists()

@@ -4,6 +4,10 @@
 
 [Release archive](https://github.com/M0n4GPT/mem/releases) · [Install or upgrade](docs/install.md)
 
+## Unreleased
+
+The quick start shows a handoff across two sessions and installs the CLI with pipx from the GitHub release wheel. The [installation guide](docs/install.md#install-the-cli) also covers the locked uv setup.
+
 ## 0.8.0 — Manual Agent Skills
 
 [Download v0.8.0](https://github.com/M0n4GPT/mem/releases/tag/v0.8.0) · [Browse tagged source](https://github.com/M0n4GPT/mem/tree/v0.8.0)
